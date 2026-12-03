@@ -1,12 +1,38 @@
 import { authErrorResponse, authJson } from "@/lib/auth/http";
 import { clearLoginFailures, createLoginRateLimitKeys, isLoginRateLimited, recordLoginFailure } from "@/lib/auth/rate-limit";
 import { createSession, revokeSession } from "@/lib/auth/session";
-import { setSessionCookie } from "@/lib/auth/cookies";
+import { getSessionCookie, setSessionCookie } from "@/lib/auth/cookies";
 import { validateLoginInput, validateRequestOrigin, getTrustedClientIp } from "@/lib/auth/validation";
 import { verifyPasswordOrDummy } from "@/lib/auth/password";
 import { toSafeUser } from "@/lib/auth/auth";
 import { UserModel } from "@/lib/models/user";
 import { connectToDatabase } from "@/lib/mongodb";
+
+const maximumLoginBodyBytes = 16_384;
+
+async function readLoginBody(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("Missing login request body.");
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maximumLoginBodyBytes) {
+        await reader.cancel();
+        throw new Error("Login request body exceeds the allowed size.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+}
 
 export async function POST(request: Request): Promise<Response> {
   try {
@@ -18,17 +44,13 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const contentLength = Number(request.headers.get("content-length") ?? "0");
-    if (Number.isFinite(contentLength) && contentLength > 16_384) {
+    if (Number.isFinite(contentLength) && contentLength > maximumLoginBodyBytes) {
       return authJson({ error: "The submitted information is invalid." }, 400);
     }
 
     let body: unknown;
     try {
-      const rawBody = await request.text();
-      if (Buffer.byteLength(rawBody, "utf8") > 16_384) {
-        return authJson({ error: "The submitted information is invalid." }, 400);
-      }
-      body = JSON.parse(rawBody);
+      body = await readLoginBody(request);
     } catch {
       return authJson({ error: "The submitted information is invalid." }, 400);
     }
@@ -55,6 +77,9 @@ export async function POST(request: Request): Promise<Response> {
         ? authJson({ error: "Too many sign-in attempts. Try again later." }, 429)
         : authJson({ error: "Invalid email or password." }, 401);
     }
+
+    const previousToken = await getSessionCookie();
+    if (previousToken) await revokeSession(previousToken);
 
     await clearLoginFailures(rateLimitKeys);
     const now = new Date();

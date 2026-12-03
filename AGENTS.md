@@ -107,7 +107,7 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Platform administrator permission comes only from `User.platformRole`. Clinic permissions come only from a verified user and an ACTIVE Membership query; reject INVITED and SUSPENDED memberships. Clinic OWNER does not imply platform administrator.
 - Login throttling uses persistent MongoDB state with keyed identifiers. Keep limits and proxy trust assumptions documented. Do not use process-local rate limits as the only control.
 - Initial administrator creation is a local interactive CLI only. There is no public registration. Never embed credentials or silently promote an existing user.
-- Authentication tests must not use production or the development database. Integration tests require a separately configured, explicitly verified test database.
+- The administrator bootstrap CLI must reject production and non-development database targets. Authentication tests must not use production or the development database. Integration tests require a separately configured, explicitly verified `MONGODB_TEST_URI` targeting `mediflow_test`; never fall back to `MONGODB_URI`.
 
 ## Authentication, authorization, and tenant isolation
 

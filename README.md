@@ -53,6 +53,8 @@ See [docs/database-architecture.md](docs/database-architecture.md) for connectio
 npm run dev      # Start Next.js with Turbopack
 npm run lint     # Run ESLint
 npm test         # Run database unit tests; no database connection is required
+npm run db:verify:auth-test # Verify the isolated mediflow_test target (read-only)
+npm run test:auth:integration # Run auth flows against mediflow_test only
 npm run db:verify # Verify a configured development/test Atlas connection
 npm run db:indexes # Create declared indexes in a development/test database only
 npm run auth:bootstrap # One-time interactive platform admin creation
@@ -93,4 +95,4 @@ public/              Static assets
 3. **Phase 3 - Authentication:** first-party login, MongoDB sessions, authorization foundation, and initial admin bootstrap. Complete; operational review and security hardening remain necessary before production.
 4. **Future phases:** clinic provisioning and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
 
-See [docs/authentication-architecture.md](docs/authentication-architecture.md) for configuration, bootstrap, session behavior, and security limitations. Before bootstrap, point `MONGODB_URI` at the intended development database, configure `AUTH_SECRET`, and run `npm run db:indexes`. The interactive bootstrap requires a terminal and cannot create a second initial platform administrator.
+See [docs/authentication-architecture.md](docs/authentication-architecture.md) for configuration, bootstrap, session behavior, and security limitations. Before bootstrap, point `MONGODB_URI` at the intended development database, configure `AUTH_SECRET`, and run `npm run db:indexes`. The interactive bootstrap requires a terminal and cannot create a second initial platform administrator. Auth integration tests require a separate `MONGODB_TEST_URI` targeting exactly `mediflow_test`; they do not fall back to `MONGODB_URI` and generate an ephemeral test-only `AUTH_SECRET`.

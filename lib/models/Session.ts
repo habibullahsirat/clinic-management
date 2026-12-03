@@ -23,6 +23,15 @@ const sessionSchema = new Schema<Session>(
   { timestamps: true },
 );
 
+function omitSessionSecrets(_document: unknown, serialized: Session) {
+  Reflect.deleteProperty(serialized, "tokenHash");
+  Reflect.deleteProperty(serialized, "ipHash");
+  return serialized;
+}
+
+sessionSchema.set("toJSON", { transform: omitSessionSecrets });
+sessionSchema.set("toObject", { transform: omitSessionSecrets });
+
 sessionSchema.index({ tokenHash: 1 }, { unique: true, name: "session_token_hash_unique" });
 sessionSchema.index({ user: 1 }, { name: "session_user_lookup" });
 sessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "session_expiration_ttl" });

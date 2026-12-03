@@ -7,6 +7,7 @@ export type DatabaseErrorCode =
   | "MISSING_CONFIGURATION"
   | "INVALID_CONNECTION_STRING"
   | "UNSAFE_DATABASE_TARGET"
+  | "UNSAFE_BOOTSTRAP_TARGET"
   | "AUTHENTICATION_FAILED"
   | "DATABASE_UNAVAILABLE"
   | "DUPLICATE_KEY"
@@ -18,6 +19,7 @@ const safeMessages: Record<DatabaseErrorCode, string> = {
   MISSING_CONFIGURATION: "MONGODB_URI is not configured on the server.",
   INVALID_CONNECTION_STRING: "MONGODB_URI must be a valid mongodb:// or mongodb+srv:// connection string.",
   UNSAFE_DATABASE_TARGET: "Database verification and index creation require a database name ending in dev, development, test, or testing.",
+  UNSAFE_BOOTSTRAP_TARGET: "Initial administrator bootstrap is restricted to a development database.",
   AUTHENTICATION_FAILED: "MongoDB authentication failed. Check the database user's credentials and permissions.",
   DATABASE_UNAVAILABLE: "MongoDB is unavailable. Check the cluster status and network access configuration.",
   DUPLICATE_KEY: "A record with one of these unique values already exists.",

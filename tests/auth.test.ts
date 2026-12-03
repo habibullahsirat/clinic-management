@@ -3,7 +3,7 @@ import { test } from "node:test";
 import mongoose from "mongoose";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { generateSessionToken, hashSessionToken, isSessionExpired } from "@/lib/auth/session";
-import { normalizeEmail, validateLoginInput, validateRequestOrigin } from "@/lib/auth/validation";
+import { getTrustedClientIp, normalizeEmail, validateLoginInput, validateRequestOrigin } from "@/lib/auth/validation";
 import { activeMembershipFilter, hasClinicRole } from "@/lib/auth/authorization";
 import { SessionModel } from "@/lib/models/Session";
 import { LoginAttemptModel } from "@/lib/models/LoginAttempt";
@@ -84,5 +84,21 @@ test("login input normalizes email, rejects invalid input and origin mismatch", 
   } finally {
     if (previous === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
     else process.env.NEXT_PUBLIC_APP_URL = previous;
+  }
+});
+
+test("forwarded client IPs are ignored unless trusted proxy headers are explicitly enabled", () => {
+  const previous = process.env.TRUSTED_PROXY_HEADERS;
+  const request = new Request("https://mediflow.example/api/auth/login", {
+    headers: { "x-forwarded-for": "203.0.113.8", "x-real-ip": "198.51.100.4" },
+  });
+  try {
+    delete process.env.TRUSTED_PROXY_HEADERS;
+    assert.equal(getTrustedClientIp(request), undefined);
+    process.env.TRUSTED_PROXY_HEADERS = "true";
+    assert.equal(getTrustedClientIp(request), "203.0.113.8");
+  } finally {
+    if (previous === undefined) delete process.env.TRUSTED_PROXY_HEADERS;
+    else process.env.TRUSTED_PROXY_HEADERS = previous;
   }
 });

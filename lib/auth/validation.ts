@@ -78,6 +78,10 @@ export function validateRequestOrigin(request: Request): void {
 }
 
 export function getTrustedClientIp(request: Request): string | undefined {
+  if (process.env.TRUSTED_PROXY_HEADERS !== "true") {
+    return undefined;
+  }
+
   const forwardedFor = request.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim();
   const realIp = request.headers.get("x-real-ip")?.trim();
 

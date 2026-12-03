@@ -55,7 +55,7 @@ async function recordBucketFailure(
     const activeWindowRecord = await LoginAttemptModel.findOneAndUpdate(
       { bucketHash, windowStartedAt: { $gt: windowStart } },
       { $inc: { failureCount: 1 }, $set: { lastFailureAt: now, expiresAt } },
-      { new: true },
+      { returnDocument: "after" },
     ).select("failureCount");
 
     if (activeWindowRecord) {
@@ -84,7 +84,7 @@ async function recordBucketFailure(
             expiresAt,
           },
         },
-        { new: true, upsert: true, setDefaultsOnInsert: true },
+        { returnDocument: "after", upsert: true, setDefaultsOnInsert: true },
       ).select("failureCount");
 
       if (newWindowRecord) {

@@ -26,6 +26,12 @@ export function hasClinicRole(role: MembershipRole, allowedRoles: readonly Membe
   return allowedRoles.includes(role);
 }
 
+export async function findActiveClinicMembership(userId: string, clinicId: string) {
+  if (!isObjectId(userId) || !isObjectId(clinicId)) return null;
+
+  return MembershipModel.findOne(activeMembershipFilter(userId, clinicId)).select("_id clinic role status");
+}
+
 export async function requirePlatformAdmin(): Promise<SafeUser> {
   const user = await requireUser();
 
@@ -43,9 +49,7 @@ export async function requireClinicMembership(clinicId: string): Promise<ClinicA
     throw new AuthError("FORBIDDEN");
   }
 
-  const membership = await MembershipModel.findOne({
-    ...activeMembershipFilter(user.id, clinicId),
-  }).select("_id clinic role status");
+  const membership = await findActiveClinicMembership(user.id, clinicId);
 
   if (!membership) {
     throw new AuthError("FORBIDDEN");
