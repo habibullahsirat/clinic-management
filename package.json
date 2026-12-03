@@ -7,12 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --conditions=react-server --import tsx --test tests/database.test.ts",
+    "test": "node --conditions=react-server --import tsx --test tests/database.test.ts tests/auth.test.ts",
+    "auth:bootstrap": "node --conditions=react-server --import tsx scripts/bootstrap-platform-admin.ts",
     "db:verify": "node --conditions=react-server --import tsx scripts/verify-database.ts",
     "db:indexes": "node --conditions=react-server --import tsx scripts/create-development-indexes.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.87.0",

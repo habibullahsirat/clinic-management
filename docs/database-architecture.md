@@ -8,13 +8,15 @@ MediFlow uses one shared MongoDB database through Mongoose. The Phase 2 foundati
 
 The MongoDB connection uses a maximum pool size of 10 and the driver's 30-second connect/server-selection timeouts. Connection errors are mapped to sanitized `DatabaseError` messages; raw driver errors and connection strings are not returned to callers or printed by the verification scripts. Automatic index creation is disabled for the shared connection.
 
-## User, Clinic, and Membership relationships
+## User, Clinic, Membership, and Session relationships
 
-- **User** is a global identity. Email is trimmed and lowercased, indexed uniquely, and `passwordHash` is excluded from query selection, `toJSON()`, and `toObject()` output.
+- **User** is a global identity. Email is trimmed and lowercased, indexed uniquely, and `passwordHash` is excluded from query selection, `toJSON()`, and `toObject()` output. `platformRole` distinguishes platform administrators from ordinary users; clinic ownership does not grant platform privileges.
 - **Clinic** represents a tenant. It stores contact details, a structured address, timezone, currency, active state, and a small typed settings object for future clinic-specific preferences. Its normalized slug has a unique index.
 - **Membership** is a separate join collection with required ObjectId references to User and Clinic. It stores the user's role and status within that clinic. This supports users belonging to multiple clinics with different roles per clinic.
 
 Membership does not embed or duplicate user/clinic documents. Future authorization must derive clinic access from a verified server-side identity and a Membership record. Client-supplied clinic IDs are selectors only; they never grant access.
+
+**Session** stores a user's reference, the SHA-256 hash of a random session token, fixed expiration, and last activity. Raw tokens are only issued in HttpOnly cookies and are never persisted. **LoginAttempt** stores HMAC-keyed throttle buckets rather than email/IP values. See [authentication-architecture.md](authentication-architecture.md) for session, role, cookie, and throttling details.
 
 ## Tenant isolation principles
 
@@ -31,8 +33,13 @@ The schemas declare these indexes:
 | memberships | `{ user: 1, clinic: 1 }`, unique | One membership per user and clinic pair |
 | memberships | `{ clinic: 1, status: 1 }` | Find memberships for a clinic by status |
 | memberships | `{ user: 1, status: 1 }` | Find a user's memberships by status |
+| sessions | `{ tokenHash: 1 }`, unique | Resolve an opaque session token without storing it |
+| sessions | `{ user: 1 }` | Find/revoke a user's sessions |
+| sessions | `{ expiresAt: 1 }`, TTL | Asynchronous cleanup of expired session documents |
+| loginAttempts | `{ bucketHash: 1 }`, unique | Atomic keyed throttle bucket updates |
+| loginAttempts | `{ expiresAt: 1 }`, TTL | Cleanup of expired throttle state |
 
-Automatic index creation is disabled by `lib/mongodb.ts`. For a database whose name ends with `dev`, `development`, `test`, or `testing`, `npm run db:indexes` explicitly calls Mongoose `createIndexes()` for the three foundational models. The command refuses production mode and other database names. It creates declared indexes and never drops existing ones.
+Automatic index creation is disabled by `lib/mongodb.ts`. For a database whose name ends with `dev`, `development`, `test`, or `testing`, `npm run db:indexes` explicitly calls Mongoose `createIndexes()` for foundational and authentication models. The command refuses production mode and other database names. It creates declared indexes and never drops existing ones.
 
 Production uses `autoIndex: false`; index changes must be reviewed and applied through a controlled deployment procedure after checking for conflicting data and existing index definitions. Do not use `syncIndexes()` or automatic index drops in production.
 

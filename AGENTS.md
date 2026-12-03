@@ -30,7 +30,7 @@ Never introduce PostgreSQL, Prisma, Zod, Supabase, Docker, Redis, GraphQL, Redux
 - `lib/models/`: Mongoose schemas and models, organized one per file.
 - `scripts/`: small local maintenance and verification scripts. Database scripts must be guarded against production targets.
 - `tests/`: lightweight unit tests that do not require a live or production database.
-- `lib/auth/`: future authentication and authorization helpers.
+- `lib/auth/`: server-only authentication, session, cookie, throttling, and authorization helpers.
 - `lib/utils/`: small, general-purpose utilities.
 - `lib/constants/`: shared constants.
 - `hooks/`: reusable client-side React hooks only.
@@ -97,6 +97,17 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Run `npm test` for isolated schema, index-definition, ObjectId, error-sanitization, model-registration, and connection-cache tests.
 - Unit tests must not connect to any live database. Integration tests require a dedicated test database and must never target production.
 - Do not claim database connectivity was verified unless `npm run db:verify` completed against a dedicated development/test target.
+
+## Authentication implementation
+
+- Use first-party Next.js Route Handlers, Mongoose, `bcryptjs`, Node crypto, and the async Next.js cookies API. Do not add authentication frameworks, JWT frameworks, Redis, or schema validation packages.
+- Store only bcrypt password hashes and SHA-256 session-token hashes. Session cookies must be HttpOnly, SameSite=Lax, Path `/`, Secure in production, and have a fixed seven-day lifetime. Check database expiry on each authenticated request; TTL indexes are cleanup only.
+- Return safe DTOs, never Mongoose user documents or credential fields. Use generic login failure messages and sanitized error responses. Never log passwords, password hashes, raw tokens, or database URIs.
+- Validate Origin for state-changing cookie-authenticated requests against `NEXT_PUBLIC_APP_URL`. Every protected API endpoint and server page independently enforces server-side authentication and authorization.
+- Platform administrator permission comes only from `User.platformRole`. Clinic permissions come only from a verified user and an ACTIVE Membership query; reject INVITED and SUSPENDED memberships. Clinic OWNER does not imply platform administrator.
+- Login throttling uses persistent MongoDB state with keyed identifiers. Keep limits and proxy trust assumptions documented. Do not use process-local rate limits as the only control.
+- Initial administrator creation is a local interactive CLI only. There is no public registration. Never embed credentials or silently promote an existing user.
+- Authentication tests must not use production or the development database. Integration tests require a separately configured, explicitly verified test database.
 
 ## Authentication, authorization, and tenant isolation
 

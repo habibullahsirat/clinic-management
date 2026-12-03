@@ -2,7 +2,7 @@ import { loadEnvConfig } from "@next/env";
 import mongoose from "mongoose";
 import { DatabaseError, toDatabaseError } from "@/lib/database-errors";
 import { connectToDatabase } from "@/lib/mongodb";
-import { ClinicModel, MembershipModel, UserModel } from "@/lib/models";
+import { ClinicModel, LoginAttemptModel, MembershipModel, SessionModel, UserModel } from "@/lib/models";
 import { getMongoUri } from "@/lib/env";
 
 loadEnvConfig(process.cwd());
@@ -24,7 +24,7 @@ async function createDevelopmentIndexes(): Promise<void> {
 
     await connectToDatabase();
 
-    for (const model of [UserModel, ClinicModel, MembershipModel]) {
+    for (const model of [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel]) {
       await model.createIndexes();
       console.log(`${model.modelName}: ${model.schema.indexes().length} index definitions applied.`);
     }

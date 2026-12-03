@@ -8,6 +8,7 @@ export interface User {
   phone?: string;
   avatar?: string;
   isActive: boolean;
+  platformRole: "PLATFORM_ADMIN" | "USER";
   lastLoginAt?: Date;
   createdAt?: Date;
   updatedAt?: Date;
@@ -22,6 +23,7 @@ const userSchema = new Schema<User>(
     phone: { type: String, trim: true, maxlength: 40 },
     avatar: { type: String, trim: true, maxlength: 2048 },
     isActive: { type: Boolean, required: true, default: true },
+    platformRole: { type: String, required: true, enum: ["PLATFORM_ADMIN", "USER"], default: "USER" },
     lastLoginAt: { type: Date },
   },
   { timestamps: true },

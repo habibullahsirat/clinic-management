@@ -11,7 +11,7 @@ MediFlow is a clinic management SaaS project planned around multi-tenant clinic 
 
 ## Current implementation status
 
-This repository contains the Phase 1 UI foundation and Phase 2 database infrastructure: a Next.js App Router application, informational login and admin dashboard placeholders, shared SWR configuration, a cached Mongoose connection, and foundational User, Clinic, and Membership models. Authentication, clinic provisioning, and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
+This repository contains the Phase 1 UI foundation, Phase 2 database infrastructure, and Phase 3 first-party authentication foundation: a Next.js App Router application, Mongoose connection and foundational models, email/password login, MongoDB-backed sessions, persistent login throttling, platform-admin protection, and membership authorization helpers. Clinic provisioning and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
 
 ## Technology stack
 
@@ -32,7 +32,7 @@ This repository contains the Phase 1 UI foundation and Phase 2 database infrastr
 npm install
 ```
 
-Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` only when using database functionality. Public pages do not require a database connection. Keep the real URI private and never commit `.env.local`.
+Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` when using database functionality and configure a private `AUTH_SECRET` of at least 32 bytes. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Set `NEXT_PUBLIC_APP_URL` to the exact app origin; state-changing auth requests check `Origin` against it. Public pages do not require database or auth configuration. Keep secrets private and never commit `.env.local`.
 
 ### MongoDB Atlas setup
 
@@ -55,6 +55,7 @@ npm run lint     # Run ESLint
 npm test         # Run database unit tests; no database connection is required
 npm run db:verify # Verify a configured development/test Atlas connection
 npm run db:indexes # Create declared indexes in a development/test database only
+npm run auth:bootstrap # One-time interactive platform admin creation
 npm run build    # Create a production build
 npm run start    # Serve the production build
 npx tsc --noEmit # Check TypeScript
@@ -74,9 +75,9 @@ components/          Shared and business-area UI components
 hooks/               Reusable client hooks
 lib/                 Shared utilities and future server modules
   DataFetch/         SWR fetcher and configuration
-  auth/              Future authentication helpers
+  auth/              Password, session, cookie, throttling, and authorization helpers
   constants/         Shared constants
-  models/            Mongoose User, Clinic, and Membership models
+  models/            Mongoose User, Clinic, Membership, Session, and LoginAttempt models
   utils/             General utilities
 scripts/             Local database verification and dev index tooling
 tests/               Database unit tests
@@ -89,6 +90,7 @@ public/              Static assets
 
 1. **Phase 1 - Foundation:** project setup, route placeholders, styling, and shared client data-fetching configuration. Complete.
 2. **Phase 2 - Data layer:** MongoDB connection infrastructure, foundational Mongoose models, and tenant isolation conventions. Complete.
-3. **Future phases:** authentication and authorization, clinic provisioning, and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
+3. **Phase 3 - Authentication:** first-party login, MongoDB sessions, authorization foundation, and initial admin bootstrap. Complete; operational review and security hardening remain necessary before production.
+4. **Future phases:** clinic provisioning and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
 
-The roadmap is directional; later business and authentication phases are not implemented yet.
+See [docs/authentication-architecture.md](docs/authentication-architecture.md) for configuration, bootstrap, session behavior, and security limitations. Before bootstrap, point `MONGODB_URI` at the intended development database, configure `AUTH_SECRET`, and run `npm run db:indexes`. The interactive bootstrap requires a terminal and cannot create a second initial platform administrator.

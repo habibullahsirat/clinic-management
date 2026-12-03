@@ -1,27 +1,50 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft, HeartPulse, ShieldCheck } from "lucide-react";
+import { HeartPulse, ShieldCheck } from "lucide-react";
+import { LogoutButton } from "@/components/admin/logout-button";
+import { requirePlatformAdmin } from "@/lib/auth/authorization";
+import { AuthError } from "@/lib/auth/errors";
+import { notFound, redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Admin dashboard" };
 
-export default function AdminDashboardPage() {
+export default async function AdminDashboardPage() {
+  const user = await requirePlatformAdmin().catch((error: unknown) => {
+    if (error instanceof AuthError && error.code === "UNAUTHENTICATED") redirect("/login");
+    if (error instanceof AuthError && error.code === "FORBIDDEN") notFound();
+    throw error;
+  });
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12">
-      <section className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-800"><HeartPulse aria-hidden="true" className="size-6" /></div>
-        <p className="mt-7 text-sm font-semibold text-teal-800">MediFlow administration</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">Dashboard foundation</h1>
-        <p className="mt-4 leading-7 text-slate-600">
-          The administrative route is in place. Dashboard data, authentication, and clinic workflows will be added in future phases.
-        </p>
-        <div className="mt-7 flex gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-600">
-          <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-teal-700" />
-          <p>This foundation does not include authentication or live clinic data.</p>
-        </div>
-        <Link href="/" className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-teal-800 hover:text-teal-950 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700">
-          <ArrowLeft aria-hidden="true" className="size-4" /> Return to home
-        </Link>
-      </section>
+    <main className="min-h-screen bg-slate-50 px-6 py-8 sm:px-10">
+      <div className="mx-auto max-w-5xl">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-teal-700 text-white"><HeartPulse aria-hidden="true" className="size-5" /></span>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">MediFlow administration</p>
+              <p className="text-xs text-slate-500">Platform access</p>
+            </div>
+          </div>
+          <LogoutButton />
+        </header>
+
+        <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-10">
+          <p className="text-sm font-semibold text-teal-800">Platform administrator</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">Dashboard foundation</h1>
+          <p className="mt-4 max-w-2xl leading-7 text-slate-600">
+            You are signed in to the MediFlow platform. Administrative workflows and dashboard data will be introduced in later phases.
+          </p>
+
+          <div className="mt-8 flex flex-wrap items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <span className="flex size-11 items-center justify-center rounded-xl bg-white text-teal-800 shadow-sm ring-1 ring-slate-200"><ShieldCheck aria-hidden="true" className="size-5" /></span>
+            <div>
+              <p className="font-medium text-slate-900">{user.firstName} {user.lastName}</p>
+              <p className="mt-0.5 text-sm text-slate-600">{user.email}</p>
+            </div>
+            <span className="rounded-full border border-teal-100 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">{user.platformRole}</span>
+          </div>
+        </section>
+      </div>
     </main>
   );
 }
