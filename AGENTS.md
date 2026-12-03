@@ -1,0 +1,145 @@
+# MediFlow Project Guide
+
+## Project overview
+
+MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The current repository contains only the Phase 1 project foundation. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
+
+## Mandatory technology stack
+
+- Next.js App Router with React Server Components by default
+- React and strict TypeScript
+- Tailwind CSS utilities in TSX
+- MongoDB with Mongoose for future persistence
+- SWR only for client-side revalidation where needed
+- shadcn/ui primitives in `components/ui/`
+- Lucide React icons and Sonner notifications
+- npm, ESLint, and Next.js Turbopack development server
+
+Use current official documentation when implementing or upgrading framework features. Keep dependencies current and compatible; do not add a dependency when the platform or existing stack is sufficient.
+
+## Prohibited technologies
+
+Never introduce PostgreSQL, Prisma, Zod, Supabase, Docker, Redis, GraphQL, Redux, React Query/TanStack Query, Express.js, a separate backend framework, unnecessary state-management libraries, or unnecessary abstraction frameworks. Backend functionality belongs in Next.js Route Handlers and server-side application logic.
+
+## Folder conventions
+
+- `app/`: routes, layouts, loading/error boundaries, and Route Handlers. Keep route-specific UI in route files only when it is not reusable.
+- `app/admin/`: administrative routes. Keep business logic out of the route tree.
+- `components/`: reusable UI outside `app/`, organized by business area; `components/ui/` is reserved for shadcn/ui components.
+- `lib/DataFetch/`: shared SWR fetchers and client data-fetching utilities. Preserve the exact capitalization.
+- `lib/models/`: future Mongoose models.
+- `lib/auth/`: future authentication and authorization helpers.
+- `lib/utils/`: small, general-purpose utilities.
+- `lib/constants/`: shared constants.
+- `hooks/`: reusable client-side React hooks only.
+- `types/`: shared application types.
+- `docs/`: maintained project documentation.
+
+Do not add empty placeholder modules, fake APIs, or folders without a real use. Add structure as implementation requires it.
+
+## TypeScript standards
+
+- Keep strict mode enabled and preserve useful compiler checks.
+- Avoid `any`, unsafe casts, suppression directives, and broad lint suppressions.
+- Use explicit shared types where they improve clarity; prefer inference for local values.
+- Validate untrusted input at the server boundary using straightforward, approved techniques. Do not add Zod.
+- Keep API and database types distinct where their shapes differ.
+
+## Next.js App Router conventions
+
+- Use `page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`, and `route.ts` according to their framework roles.
+- Preserve server rendering for initial requests. Do not make a route a Client Component without a specific interactive requirement.
+- Keep secrets and privileged data access on the server.
+- Use metadata APIs for page titles and descriptions.
+- Use Route Handlers for HTTP APIs; do not create a separate backend service.
+
+## Server and Client Components
+
+- Server Components are the default and should handle initial data loading and server-only work.
+- Add `"use client"` only for browser APIs, state, event handlers, or client-only libraries.
+- Keep client component boundaries small and pass serializable props across them.
+- Never use client-side authorization as the only security control.
+
+## Tailwind CSS and UI
+
+- Use Tailwind utility classes directly in TSX for component styling.
+- Keep global CSS limited to Tailwind imports, theme/font variables, normalization, and minimal global rules.
+- Do not use inline style attributes as a replacement for utility classes.
+- Build accessible, responsive interfaces with visible focus states, semantic HTML, and adequate contrast.
+- Add shadcn/ui components only when a real page needs them; do not install the full component catalog.
+
+## API development
+
+- Implement endpoints as Next.js Route Handlers under `app/api/`.
+- Authenticate and authorize every protected endpoint on the server.
+- Validate request bodies, query parameters, and route parameters before use.
+- Return deliberate HTTP statuses and consistent, non-sensitive error responses.
+- Do not leak stack traces, credentials, patient data, or internal implementation details to clients.
+- Avoid creating endpoints without a concrete product requirement.
+
+## MongoDB and Mongoose (future phases)
+
+- Use MongoDB and Mongoose only; never add Prisma, PostgreSQL, or Supabase.
+- Keep connection handling server-only and reuse connections safely across development reloads.
+- Define schemas with explicit types, validation, indexes, and timestamps where appropriate.
+- Never connect to the database during module import or client rendering.
+- Design indexes and queries around tenant scoping and least data exposure.
+
+## Authentication, authorization, and tenant isolation
+
+- Treat authentication and authorization as server-side requirements for every protected page, action, and API endpoint.
+- Derive the acting user and permitted clinic scope from a verified server-side identity and authorization policy.
+- Never trust clinic IDs or roles supplied by a client without checking them against the authenticated user.
+- Every clinic-owned database read, write, update, and delete must enforce tenant isolation in the query or a verified equivalent server-side policy.
+- Prevent cross-clinic object access, including through nested records, exports, search, and background work.
+- Deny access by default and grant only the permissions required for the operation.
+- Never expose secrets through `NEXT_PUBLIC_*`; only public, non-sensitive configuration may use that prefix.
+
+## Error handling
+
+- Handle expected failures explicitly and return safe, actionable messages.
+- Keep diagnostic details in server logs; do not expose them in user-facing errors.
+- Avoid swallowing errors or using empty catch blocks.
+- Use framework error boundaries for unexpected route rendering failures.
+- Do not log credentials, tokens, or sensitive health information.
+
+## Security and healthcare data
+
+- Treat patient and clinic information as highly sensitive.
+- Apply least privilege, secure cookie/session settings when authentication is added, input validation, output minimization, and safe file handling.
+- Protect against injection, cross-site scripting, CSRF where relevant, insecure direct object references, and accidental secret exposure.
+- Do not claim compliance with healthcare regulations without a verified implementation and appropriate review.
+- Never add real patient data, credentials, or production secrets to source control.
+
+## Testing and verification
+
+- Add tests alongside the feature when requested or when the phase plan calls for them.
+- For changes, run relevant TypeScript, ESLint, build, and behavior checks when practical; report exactly which checks ran and their results.
+- Do not suppress failures to make checks pass. Fix introduced issues and distinguish pre-existing failures clearly.
+- Avoid claiming verification that was not performed.
+
+## Git and documentation
+
+- Keep changes focused and preserve existing functionality.
+- Never silently remove or replace existing functionality; explain and obtain direction when a requested change conflicts with existing behavior.
+- Use clear, descriptive commit messages if commits are requested.
+- Update README and relevant docs when commands, architecture, or supported workflows change.
+- Keep `.env.example` documented and free of real secrets. Ignore local environment files.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
