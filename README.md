@@ -11,19 +11,19 @@ MediFlow is a clinic management SaaS project planned around multi-tenant clinic 
 
 ## Current implementation status
 
-This repository contains the initial Phase 1 development foundation: a Next.js App Router application, landing page, informational login and admin dashboard placeholders, shared SWR configuration, and global UI setup. Authentication, persistence, and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
+This repository contains the Phase 1 UI foundation and Phase 2 database infrastructure: a Next.js App Router application, informational login and admin dashboard placeholders, shared SWR configuration, a cached Mongoose connection, and foundational User, Clinic, and Membership models. Authentication, clinic provisioning, and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
 
 ## Technology stack
 
 - Next.js App Router, React, and strict TypeScript
 - Tailwind CSS and shadcn/ui foundation
-- MongoDB and Mongoose planned for a future phase
+- MongoDB Atlas and Mongoose for server-side persistence
 - SWR, Lucide React, and Sonner
 - npm and ESLint
 
 ## Requirements
 
-- Node.js version supported by the installed Next.js release (Node.js 20.9 or newer for Next.js 16)
+- Node.js 20.19 or newer (required by the installed Mongoose release and supported by Next.js 16)
 - npm
 
 ## Installation
@@ -32,13 +32,29 @@ This repository contains the initial Phase 1 development foundation: a Next.js A
 npm install
 ```
 
-Copy `.env.example` to `.env.local` when local configuration is needed. The listed database, authentication, cloud storage, and email variables are placeholders for future phases. Do not add real secrets to source control. No environment variables are required to run the Phase 1 pages.
+Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` only when using database functionality. Public pages do not require a database connection. Keep the real URI private and never commit `.env.local`.
+
+### MongoDB Atlas setup
+
+1. Create or select a project in MongoDB Atlas and create a cluster.
+2. In **Database Access**, create a database user with a strong password and only the permissions needed for the development database.
+3. In **Network Access**, allowlist your current development IP address. Avoid broad `0.0.0.0/0` access.
+4. In the cluster's **Connect > Drivers** panel, copy the Node.js connection string. Replace the username, password, and database name with your own values. Percent-encode reserved characters in the password when required by the URI format.
+5. Put the URI in `.env.local` as `MONGODB_URI=...`. Use a dedicated database name ending in `dev`, `development`, `test`, or `testing` for local verification and index creation.
+6. Run `npm run db:verify` to check the connection. The script only accepts development/test database names, pings the server, and reports model/collection registration. It never prints the URI.
+
+MongoDB's official guides cover [connecting from an application](https://www.mongodb.com/docs/atlas/driver-connection/), [database users and driver connection strings](https://www.mongodb.com/docs/atlas/connect-to-database-deployment/), and [IP access lists](https://www.mongodb.com/docs/atlas/security/ip-access-list/).
+
+See [docs/database-architecture.md](docs/database-architecture.md) for connection, tenant isolation, and index management decisions.
 
 ## Development commands
 
 ```bash
 npm run dev      # Start Next.js with Turbopack
 npm run lint     # Run ESLint
+npm test         # Run database unit tests; no database connection is required
+npm run db:verify # Verify a configured development/test Atlas connection
+npm run db:indexes # Create declared indexes in a development/test database only
 npm run build    # Create a production build
 npm run start    # Serve the production build
 npx tsc --noEmit # Check TypeScript
@@ -60,8 +76,10 @@ lib/                 Shared utilities and future server modules
   DataFetch/         SWR fetcher and configuration
   auth/              Future authentication helpers
   constants/         Shared constants
-  models/            Future Mongoose models
+  models/            Mongoose User, Clinic, and Membership models
   utils/             General utilities
+scripts/             Local database verification and dev index tooling
+tests/               Database unit tests
 types/               Shared TypeScript types
 docs/                Project documentation
 public/              Static assets
@@ -69,8 +87,8 @@ public/              Static assets
 
 ## Development roadmap
 
-1. **Phase 1 — Foundation:** project setup, route placeholders, styling, and shared client data-fetching configuration.
-2. **Phase 2 — Data layer:** MongoDB connection patterns, Mongoose models, and tenant-aware data access.
+1. **Phase 1 - Foundation:** project setup, route placeholders, styling, and shared client data-fetching configuration. Complete.
+2. **Phase 2 - Data layer:** MongoDB connection infrastructure, foundational Mongoose models, and tenant isolation conventions. Complete.
 3. **Future phases:** authentication and authorization, clinic provisioning, and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
 
-The roadmap is directional; no later phase is implemented by this repository yet.
+The roadmap is directional; later business and authentication phases are not implemented yet.

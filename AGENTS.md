@@ -2,14 +2,14 @@
 
 ## Project overview
 
-MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The current repository contains only the Phase 1 project foundation. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
+MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains the Phase 1 UI foundation and Phase 2 MongoDB/Mongoose infrastructure. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
 
 ## Mandatory technology stack
 
 - Next.js App Router with React Server Components by default
 - React and strict TypeScript
 - Tailwind CSS utilities in TSX
-- MongoDB with Mongoose for future persistence
+- MongoDB Atlas with Mongoose for server-side persistence
 - SWR only for client-side revalidation where needed
 - shadcn/ui primitives in `components/ui/`
 - Lucide React icons and Sonner notifications
@@ -27,7 +27,9 @@ Never introduce PostgreSQL, Prisma, Zod, Supabase, Docker, Redis, GraphQL, Redux
 - `app/admin/`: administrative routes. Keep business logic out of the route tree.
 - `components/`: reusable UI outside `app/`, organized by business area; `components/ui/` is reserved for shadcn/ui components.
 - `lib/DataFetch/`: shared SWR fetchers and client data-fetching utilities. Preserve the exact capitalization.
-- `lib/models/`: future Mongoose models.
+- `lib/models/`: Mongoose schemas and models, organized one per file.
+- `scripts/`: small local maintenance and verification scripts. Database scripts must be guarded against production targets.
+- `tests/`: lightweight unit tests that do not require a live or production database.
 - `lib/auth/`: future authentication and authorization helpers.
 - `lib/utils/`: small, general-purpose utilities.
 - `lib/constants/`: shared constants.
@@ -77,13 +79,24 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Do not leak stack traces, credentials, patient data, or internal implementation details to clients.
 - Avoid creating endpoints without a concrete product requirement.
 
-## MongoDB and Mongoose (future phases)
+## MongoDB and Mongoose
 
-- Use MongoDB and Mongoose only; never add Prisma, PostgreSQL, or Supabase.
-- Keep connection handling server-only and reuse connections safely across development reloads.
-- Define schemas with explicit types, validation, indexes, and timestamps where appropriate.
+- Use MongoDB Atlas and Mongoose only; never add Prisma, PostgreSQL, or Supabase.
+- Use `lib/mongodb.ts` for a server-only cached connection. Call it only from server code when database functionality is actually needed; public pages must still render when `MONGODB_URI` is unset.
+- Read configuration through the server-only helper in `lib/env.ts`. Never log connection strings or credentials.
+- Keep connection handling reusable across development reloads and avoid opening a new connection for each request.
+- Define schemas with explicit types, validation, indexes, and timestamps where appropriate. Reuse models from `lib/models/` and check `mongoose.models` before compiling a model.
+- User records are global identities; clinic access comes from Membership records. Clinic-owned records in future phases require a clinic reference and every query must scope to an authorized clinic.
+- Keep automatic index creation disabled in the shared connection utility. Use the guarded `npm run db:indexes` command only against a dedicated development/test database. Never call `syncIndexes()` or drop indexes automatically in production. Production index changes require a reviewed, explicit deployment procedure.
+- Use `npm run db:verify` only for a dedicated development/test database. It is a local script, not an unauthenticated health endpoint.
 - Never connect to the database during module import or client rendering.
 - Design indexes and queries around tenant scoping and least data exposure.
+
+## Database tests
+
+- Run `npm test` for isolated schema, index-definition, ObjectId, error-sanitization, model-registration, and connection-cache tests.
+- Unit tests must not connect to any live database. Integration tests require a dedicated test database and must never target production.
+- Do not claim database connectivity was verified unless `npm run db:verify` completed against a dedicated development/test target.
 
 ## Authentication, authorization, and tenant isolation
 
