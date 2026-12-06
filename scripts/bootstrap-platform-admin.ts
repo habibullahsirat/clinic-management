@@ -175,6 +175,7 @@ async function main(): Promise<void> {
     "Confirm administrator password (input hidden): ",
   );
   valuesToRedact.push(confirmation);
+  console.log("Confirmation received. Validating administrator input...");
   activeBootstrapStage = "administrator input validation";
   if (password !== confirmation) throw new AuthError("INVALID_INPUT");
   validateNewPassword(password);
