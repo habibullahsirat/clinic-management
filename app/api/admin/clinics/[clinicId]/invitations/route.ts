@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
       emailDelivery: emailSent ? "sent" : "failed",
       message: emailSent
         ? "Owner invitation sent."
-        : "The invitation was saved, but its email was not sent. Configure Resend, then issue a fresh invitation.",
+        : "The invitation was saved, but its email was not sent. Configure EmailJS, then issue a fresh invitation.",
     }, 201);
   } catch (error) {
     return clinicErrorResponse(error);

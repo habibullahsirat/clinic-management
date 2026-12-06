@@ -96,7 +96,7 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 
 - Run `npm test` for isolated schema, index-definition, ObjectId, error-sanitization, model-registration, and connection-cache tests.
 - Unit tests must not connect to any live database. Integration tests require a dedicated test database and must never target production.
-- Clinic integration tests must use the explicitly configured `MONGODB_TEST_URI` for `mediflow_test`, clear Resend credentials, and clean only their unique fixture IDs/prefix.
+- Clinic integration tests must use the explicitly configured `MONGODB_TEST_URI` for `mediflow_test`, clear EmailJS credentials, and clean only their unique fixture IDs/prefix.
 - Do not claim database connectivity was verified unless `npm run db:verify` completed against a dedicated development/test target.
 
 ## Authentication implementation
@@ -139,7 +139,7 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Initial invitation role is fixed to `OWNER`; account creation assigns `User.platformRole: USER`. Clinic ownership never grants platform administration.
 - Persist only a cryptographic token hash. Do not expose or log the raw invitation token or acceptance URL. Enforce expiration in each application query; TTL cleanup is not authorization.
 - Invitation acceptance for an existing account requires a verified session with the invited normalized email. Create user, membership, and accepted state atomically; reject duplicate acceptance and existing clinic memberships.
-- Resend is server-only and requires `RESEND_API_KEY` and `MAIL_FROM`; neither is public configuration. Email failure must be visible and recoverable through revocation/re-invitation, never through displaying or logging the token.
+- EmailJS invitation delivery uses the official `@emailjs/nodejs` SDK from a server-only module and requires `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, and `EMAILJS_PRIVATE_KEY`; none is public configuration. Email failure must be visible and recoverable through revocation/re-invitation, never through displaying or logging the token.
 - Clinic list search, pagination, and filtering belong in MongoDB queries. Keep clinic data output limited to fields required by list/detail UI.
 - Add declared indexes to the guarded development index script; never auto-create/drop production indexes. Run integration tests only with the explicit `MONGODB_TEST_URI` for `mediflow_test`.
 

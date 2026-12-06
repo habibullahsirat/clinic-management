@@ -2,9 +2,9 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import mongoose, { Types } from "mongoose";
-import { Resend } from "resend";
 import { hashPassword } from "@/lib/auth/password";
 import { validateNewPassword } from "@/lib/auth/validation";
+import { sendOwnerInvitationTemplate } from "@/lib/email/emailjs";
 import { ClinicInvitationModel } from "@/lib/models/ClinicInvitation";
 import { ClinicModel } from "@/lib/models/clinic";
 import { MembershipModel } from "@/lib/models/membership";
@@ -148,12 +148,6 @@ export async function createOwnerInvitation(input: {
   return { ...result, token, expiresAt };
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character] ?? character);
-}
-
 export async function deliverOwnerInvitation(invitation: CreatedOwnerInvitation): Promise<boolean> {
   let delivered = false;
   try {
@@ -161,27 +155,28 @@ export async function deliverOwnerInvitation(invitation: CreatedOwnerInvitation)
       _id: invitation.invitationId,
       status: "PENDING",
       expiresAt: { $gt: new Date() },
-    }).select("clinic").lean();
-    if (!storedInvitation || !await ClinicModel.exists({ _id: storedInvitation.clinic, isActive: true })) return false;
+    }).select("+tokenHash clinic email expiresAt").lean();
+    if (!storedInvitation || storedInvitation.tokenHash !== hashInvitationToken(invitation.token)) return false;
 
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const from = process.env.MAIL_FROM?.trim();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-    if (!apiKey || !from || !appUrl) throw new InvitationDeliveryError();
+    if (!appUrl) throw new InvitationDeliveryError();
     const origin = new URL(appUrl).origin;
     const acceptanceUrl = `${origin}/accept-invitation?token=${encodeURIComponent(invitation.token)}`;
-    const resend = new Resend(apiKey);
-    const clinicName = escapeHtml(invitation.clinicName);
-    const expiration = invitation.expiresAt.toUTCString();
-    const plainClinicName = invitation.clinicName;
-    const result = await resend.emails.send({
-      from,
-      to: invitation.email,
-      subject: `You are invited to manage ${plainClinicName} on MediFlow`,
-      text: `You have been invited to become the owner of ${plainClinicName} on MediFlow. This secure invitation expires ${expiration}. Accept it here: ${acceptanceUrl}`,
-      html: `<div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.6;max-width:600px;margin:auto"><div style="font-weight:700;font-size:20px;color:#115e59">MediFlow</div><h1 style="font-size:22px">Clinic owner invitation</h1><p>You have been invited to become the owner of <strong>${clinicName}</strong> on MediFlow.</p><p>The secure invitation expires ${escapeHtml(expiration)}.</p><p><a href="${escapeHtml(acceptanceUrl)}" style="display:inline-block;background:#115e59;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Review invitation</a></p><p>If you were not expecting this invitation, you can ignore this email.</p></div>`,
-    }, { idempotencyKey: `clinic-invitation/${invitation.invitationId}` });
-    if (result.error) throw new InvitationDeliveryError();
+    const clinic = await ClinicModel.findOne({ _id: storedInvitation.clinic, isActive: true }).select("name").lean();
+    if (!clinic) return false;
+    const existingUser = await UserModel.findOne({ email: storedInvitation.email }).select("firstName lastName").lean();
+    const ownerName = existingUser ? `${existingUser.firstName} ${existingUser.lastName}`.trim() : "Clinic owner";
+    const expiration = new Intl.DateTimeFormat("en", {
+      dateStyle: "full", timeStyle: "short", timeZone: "UTC", timeZoneName: "short",
+    }).format(storedInvitation.expiresAt);
+    await sendOwnerInvitationTemplate({
+      to_email: storedInvitation.email,
+      owner_name: ownerName || "Clinic owner",
+      clinic_name: clinic.name,
+      invitation_url: acceptanceUrl,
+      expires_at: expiration,
+      platform_name: "MediFlow",
+    });
     delivered = true;
   } catch {
     await ClinicInvitationModel.updateOne(

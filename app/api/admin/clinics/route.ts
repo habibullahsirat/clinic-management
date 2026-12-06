@@ -27,7 +27,7 @@ export async function POST(request: Request): Promise<Response> {
       emailDelivery: emailSent ? "sent" : "failed",
       message: emailSent
         ? "Clinic created and owner invitation sent."
-        : "Clinic created. The owner invitation is pending, but its email was not sent; configure Resend and issue a fresh invitation from the clinic page.",
+        : "Clinic created. The owner invitation is pending, but its email was not sent; configure EmailJS and issue a fresh invitation from the clinic page.",
     }, 201);
   } catch (error) {
     if (error instanceof mongoose.Error.ValidationError) {

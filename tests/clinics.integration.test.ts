@@ -40,8 +40,10 @@ if (process.env.NODE_ENV === "production") throw new Error("Clinic integration t
 
 process.env.MONGODB_URI = testUri;
 process.env.AUTH_SECRET = randomBytes(32).toString("base64url");
-process.env.RESEND_API_KEY = "";
-process.env.MAIL_FROM = "";
+process.env.EMAILJS_SERVICE_ID = "";
+process.env.EMAILJS_TEMPLATE_ID = "";
+process.env.EMAILJS_PUBLIC_KEY = "";
+process.env.EMAILJS_PRIVATE_KEY = "";
 
 const appOrigin = process.env.NEXT_PUBLIC_APP_URL;
 if (!appOrigin) throw new Error("NEXT_PUBLIC_APP_URL is required for clinic integration tests.");
@@ -83,8 +85,10 @@ async function startApplication(): Promise<void> {
       ...process.env,
       MONGODB_URI: testUri,
       AUTH_SECRET: process.env.AUTH_SECRET,
-      RESEND_API_KEY: "",
-      MAIL_FROM: "",
+      EMAILJS_SERVICE_ID: "",
+      EMAILJS_TEMPLATE_ID: "",
+      EMAILJS_PUBLIC_KEY: "",
+      EMAILJS_PRIVATE_KEY: "",
       NEXT_PUBLIC_APP_URL: appUrl.origin,
       NODE_ENV: "production",
     },
@@ -349,6 +353,8 @@ test("clinic administration and initial owner invitations are isolated to medifl
     assert.equal(payload.emailDelivery, "failed");
     assert.match(payload.message, /email was not sent/i);
     assert.equal(JSON.stringify(payload).includes("token"), false);
+    assert.equal(JSON.stringify(payload).includes("accept-invitation"), false);
+    assert.equal(serverOutput.includes("accept-invitation?token="), false);
 
     const invitation = await ClinicInvitationModel.findOne({ clinic: clinicId, email: createPayload.ownerEmail }).select("+tokenHash");
     assert.ok(invitation);

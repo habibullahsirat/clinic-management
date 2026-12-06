@@ -32,7 +32,7 @@ This repository contains Phases 1-10: project foundation, MongoDB/Mongoose infra
 npm install
 ```
 
-Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` when using database functionality and configure a private `AUTH_SECRET` of at least 32 bytes. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Set `NEXT_PUBLIC_APP_URL` to the exact app origin; state-changing requests check `Origin` against it. To send clinic owner invitations, also configure `RESEND_API_KEY` and `MAIL_FROM` with a verified Resend sender. Public pages do not require database or auth configuration. Keep secrets private and never commit `.env.local`.
+Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` when using database functionality and configure a private `AUTH_SECRET` of at least 32 bytes. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Set `NEXT_PUBLIC_APP_URL` to the exact app origin; state-changing requests check `Origin` against it. To send clinic-owner invitations, configure the four server-only EmailJS values in `.env.example`. Public pages do not require database, authentication, or email configuration. Keep secrets private and never commit `.env.local`.
 
 ### MongoDB Atlas setup
 
@@ -105,7 +105,7 @@ public/              Static assets
 2. **Phase 2 - Data layer:** MongoDB connection infrastructure, foundational Mongoose models, and tenant isolation conventions. Complete.
 3. **Phase 3 - Authentication:** first-party login, MongoDB sessions, authorization foundation, and initial admin bootstrap. Complete; operational review and security hardening remain necessary before production.
 4. **Phase 4 - Platform admin dashboard:** responsive authenticated shell and live aggregate overview for users, clinics, memberships, and platform administrators. Implemented; awaiting review.
-5. **Phase 5 - Clinic management:** platform-admin clinic provisioning, status management, and secure initial-owner invitations. Implemented; awaiting review. Resend configuration is required for real email delivery.
+5. **Phase 5 - Clinic management:** platform-admin clinic provisioning, status management, and secure initial-owner invitations. Implemented; EmailJS configuration is required for real email delivery.
 6. **Phase 6 - Patient management:** clinic-scoped patient registration, directory, profiles, editing, and status management. Implemented; awaiting review.
 7. **Phase 7 - Doctor management:** clinic-scoped doctor profiles, directory, registration, and lifecycle management. Complete.
 8. **Phase 8 - Patient-doctor assignments:** clinic-scoped assignment creation, deactivation, and preserved history. Complete.
@@ -115,7 +115,7 @@ See [docs/authentication-architecture.md](docs/authentication-architecture.md) f
 
 See [docs/admin-dashboard-architecture.md](docs/admin-dashboard-architecture.md) for dashboard authorization, metrics, revalidation, and UI structure.
 
-See [docs/clinic-management-architecture.md](docs/clinic-management-architecture.md) for clinic routes, lifecycle, invitation acceptance, Resend setup, and index deployment. Run `npm run db:indexes` against the dedicated development database before provisioning clinics. Clinic creation and acceptance use MongoDB transactions and require a replica-set-capable deployment.
+See [docs/clinic-management-architecture.md](docs/clinic-management-architecture.md) for clinic routes, lifecycle, invitation acceptance, EmailJS setup, and index deployment. Run `npm run db:indexes` against the dedicated development database before provisioning clinics. Clinic creation and acceptance use MongoDB transactions and require a replica-set-capable deployment.
 
 Patient and doctor tenant-isolation integration scenarios run through `tests/clinics.integration.test.ts` against `mediflow_test`. See [docs/patient-management-architecture.md](docs/patient-management-architecture.md) for patient routes, tenant authorization, patient-number generation, status handling, and index deployment.
 

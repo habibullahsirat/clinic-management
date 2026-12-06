@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --conditions=react-server --import tsx --test tests/database.test.ts tests/auth.test.ts tests/clinics.test.ts tests/patients.test.ts tests/doctors.test.ts tests/assignments.test.ts tests/appointments.test.ts tests/encounters.test.ts && node --import tsx --test tests/admin-dashboard.test.ts",
+    "test": "node --conditions=react-server --import tsx --test tests/database.test.ts tests/auth.test.ts tests/clinics.test.ts tests/patients.test.ts tests/doctors.test.ts tests/assignments.test.ts tests/appointments.test.ts tests/encounters.test.ts tests/emailjs.test.ts && node --import tsx --test tests/admin-dashboard.test.ts",
     "test:auth:integration": "node --conditions=react-server --import tsx --test tests/auth.integration.test.ts",
     "test:clinical:integration": "node --conditions=react-server --import tsx --test --test-name-pattern=clinical encounters tests/clinics.integration.test.ts",
     "auth:bootstrap": "node --conditions=react-server --import tsx scripts/bootstrap-platform-admin.ts",
@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@emailjs/nodejs": "^5.0.2",
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -25,7 +26,6 @@
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^6.42.0",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "swr": "^2.5.1"

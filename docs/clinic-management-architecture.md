@@ -33,19 +33,32 @@ The raw token is not stored, returned by administrative APIs, displayed in the a
 
 ## Email delivery
 
-Invitation email uses the official Resend Node SDK from a server-only helper. Configure these values in `.env.local` or the deployment secret store:
+Invitation email uses the official EmailJS Node.js SDK from a server-only helper. Set these server-only values in `.env.local` or the deployment secret store:
 
 ```env
-RESEND_API_KEY=re_...
-MAIL_FROM=MediFlow <invitations@your-verified-domain.example>
+EMAILJS_SERVICE_ID=
+EMAILJS_TEMPLATE_ID=
+EMAILJS_PUBLIC_KEY=
+EMAILJS_PRIVATE_KEY=
 NEXT_PUBLIC_APP_URL=https://your-application.example
 ```
 
-Create a Resend account/API key, verify the sending domain in Resend, and use a sender address on that verified domain. `MAIL_FROM` and `RESEND_API_KEY` are server-only. Never put them in a `NEXT_PUBLIC_*` variable.
+### EmailJS setup
 
-Clinic/invitation database work commits before the external email call. Delivery state is then marked `SENT` or `FAILED`. If configuration is missing or Resend rejects the message, the clinic and pending invitation remain safely stored, the UI reports that delivery failed, and no token is shown to an administrator. Configure Resend and issue a fresh invitation from the clinic detail page; that transaction revokes the old token and creates a new one. A successful Resend API response confirms provider acceptance, not inbox delivery. Integration tests intentionally blank Resend configuration and make no external email request. Real delivery was not automatically exercised.
+1. Create an EmailJS account.
+2. Connect an email service.
+3. Create an invitation template and use the exact variables `{{to_email}}`, `{{owner_name}}`, `{{clinic_name}}`, `{{invitation_url}}`, `{{expires_at}}`, and `{{platform_name}}`. Configure the template's recipient using `to_email`.
+4. Copy the Service ID, Template ID, Public Key, and Private Key from EmailJS.
+5. Enable API requests from non-browser applications in EmailJS Account > Security if required by the Node SDK.
+6. Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, and `EMAILJS_PRIVATE_KEY` in `.env.local` or the deployment secret store. Never prefix these values with `NEXT_PUBLIC_`.
+7. Restart the development server.
+8. Send a test clinic-owner invitation from the platform-admin clinic page.
 
-Resend idempotency keys use the invitation record ID to reduce duplicate delivery during provider retries. If the application stops after sending but before saving `SENT`, the UI may show `PENDING`; re-invitation still issues a new token and invalidates the old token.
+Set `NEXT_PUBLIC_APP_URL` to the application's public origin. A production invitation URL must use a publicly accessible HTTPS URL, never localhost.
+
+Clinic/invitation database work commits before the external email call. Delivery state is then marked `SENT` or `FAILED`. If EmailJS configuration is missing or EmailJS rejects the request, the clinic and pending invitation remain safely stored, the UI reports delivery failure, and no token is shown to an administrator. Configure EmailJS and issue a fresh invitation from the clinic detail page; that transaction revokes the old token and creates a new one. A successful EmailJS response confirms provider acceptance, not inbox delivery. Integration tests clear EmailJS configuration or mock the SDK and never send real emails. Real delivery was not automatically exercised.
+
+The application makes one provider request and does not retry automatically. EmailJS does not expose the idempotency-key behavior previously used by the former provider; if EmailJS accepts a message but the connection fails before MediFlow records `SENT`, delivery may be marked `FAILED` and a manual re-invitation creates a fresh token.
 
 ## Index management
 
@@ -59,6 +72,6 @@ After deploying the schema, use `npm run db:indexes` only against the configured
 - `node --conditions=react-server --import tsx --test tests/clinics.integration.test.ts` exercises clinic, invitation, and authorization APIs against only `mediflow_test`; it creates uniquely identified synthetic users/clinics and removes only their IDs.
 - Unit tests validate schema/index declarations and request normalization without a live database.
 - A replica-set-capable MongoDB deployment is required because clinic provisioning and invitation acceptance use transactions.
-- Resend delivery requires an API key and verified sender domain. Without them, provisioning succeeds with a visibly failed email state and a safe re-invitation path.
+- EmailJS delivery requires all four server-side values above. Without them, provisioning succeeds with a visibly failed email state and a safe re-invitation path.
 - Clinic details and membership authorization do not implement a clinic workspace. Patient, clinician, and clinical workflows remain out of scope.
 - This foundation has not undergone a production security, privacy, or regulatory compliance review.

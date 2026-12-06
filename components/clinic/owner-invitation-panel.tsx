@@ -41,7 +41,7 @@ export function OwnerInvitationPanel({
       if (typeof result === "object" && result !== null && "emailDelivery" in result && result.emailDelivery === "sent") {
         toast.success("Owner invitation sent.");
       } else {
-        toast.warning("Invitation saved, but email delivery failed. Configure Resend and issue a fresh invitation.");
+        toast.warning("Invitation saved, but email delivery failed. Configure EmailJS and issue a fresh invitation.");
       }
       router.refresh();
     } catch {
