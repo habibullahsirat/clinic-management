@@ -9,6 +9,7 @@ export { PatientDoctorAssignmentModel } from "@/lib/models/PatientDoctorAssignme
 export { AppointmentModel } from "@/lib/models/Appointment";
 export { DoctorAvailabilityModel } from "@/lib/models/DoctorAvailability";
 export { AppointmentSlotModel } from "@/lib/models/AppointmentSlot";
+export { EncounterModel } from "@/lib/models/Encounter";
 export { PatientSequenceModel } from "@/lib/models/PatientSequence";
 export { SessionModel } from "@/lib/models/Session";
 export { UserModel } from "@/lib/models/user";

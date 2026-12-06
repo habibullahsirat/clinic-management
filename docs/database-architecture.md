@@ -66,8 +66,13 @@ The schemas declare these indexes:
 | doctorAvailabilities | `{ clinic: 1, doctor: 1 }`, unique | One weekly availability record per clinic doctor |
 | appointmentSlots | `{ clinic: 1, resourceType: 1, resourceId: 1, slotAt: 1 }`, unique for active rows | Concurrency-safe reservation lock for patient and doctor time slots |
 | appointmentSlots | `{ appointment: 1, active: 1 }` | Release reservations when appointment status changes or appointment is rescheduled |
+| encounters | `{ clinic: 1, encounterNumber: 1 }`, unique | Clinic-local encounter number |
+| encounters | `{ clinic: 1, patient: 1, encounterDate: -1, _id: -1 }` | Patient clinical timeline |
+| encounters | `{ clinic: 1, doctor: 1, encounterDate: -1, _id: -1 }` | Treating doctor's clinical timeline |
+| encounters | `{ clinic: 1, appointment: 1 }`, unique when appointment is an ObjectId | One encounter per appointment |
+| encounters | `{ clinic: 1, status: 1, encounterDate: -1 }` | Encounter state and date filters |
 
-Automatic index creation is disabled by `lib/mongodb.ts`. For a database whose name ends with `dev`, `development`, `test`, or `testing`, `npm run db:indexes` explicitly calls Mongoose `createIndexes()` for declared identity, clinic, patient, doctor, assignment, availability, appointment, and reservation models. The command refuses production mode and other database names. It creates declared indexes and never drops existing ones. Run it for a dedicated development database before provisioning clinics or enabling bookings. Production index rollout must be reviewed and applied through the deployment procedure; never run the development script against production.
+Automatic index creation is disabled by `lib/mongodb.ts`. For a database whose name ends with `dev`, `development`, `test`, or `testing`, `npm run db:indexes` explicitly calls Mongoose `createIndexes()` for declared identity, clinic, patient, doctor, assignment, availability, appointment, reservation, and encounter models. The command refuses production mode and other database names. It creates declared indexes and never drops existing ones. Run it for a dedicated development database before provisioning clinics or enabling bookings. Production index rollout must be reviewed and applied through the deployment procedure; never run the development script against production.
 
 Clinic invitation expiry is checked by application queries. Pending, accepted, and revoked invitation records are not TTL-deleted, so status history remains available and expired tokens remain unusable even before an administrator replaces or revokes the pending record.
 
@@ -85,7 +90,9 @@ Production uses `autoIndex: false`; index changes must be reviewed and applied t
 
 `Patient` is clinic-owned and includes a required immutable clinic reference, clinic-local patient number, contact/demographic fields, ACTIVE/INACTIVE state, and creator/updater references. The same person may have separate Patient documents at different clinics. Do not add clinical history or credentials to this collection. Patient access is derived from a verified session and an ACTIVE Membership for the route's clinic; OWNER, MANAGER, DOCTOR, and RECEPTIONIST can manage records. STAFF is denied by default until a more detailed permission policy exists. Every patient query includes the authorized clinic, including lookup by patient ID.
 
-`PatientSequence` atomically increments a counter keyed by both clinic and record type. Patient numbers (`PT-000001`) and doctor numbers (`DR-000001`) use separate keys and never share sequences. Numbers are immutable and unique within their clinic and collection. Failed registrations can consume a number; gaps are expected and prevent unsafe count-based reuse.
+`PatientSequence` atomically increments a counter keyed by both clinic and record type. Patient numbers (`PT-000001`), doctor numbers (`DR-000001`), appointment numbers (`AP-000001`), and encounter numbers (`EN-000001`) use separate keys and never share sequences. Numbers are immutable and unique within their clinic and collection. Failed registrations can consume a number; gaps are expected and prevent unsafe count-based reuse.
+
+Clinical encounters and their access policy are documented in [clinical-encounters-architecture.md](./clinical-encounters-architecture.md).
 
 ## Local development and verification
 

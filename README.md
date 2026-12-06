@@ -11,7 +11,7 @@ MediFlow is a clinic management SaaS project planned around multi-tenant clinic 
 
 ## Current implementation status
 
-This repository contains Phases 1-9: project foundation, MongoDB/Mongoose infrastructure, first-party authentication, platform dashboard, clinic provisioning, patient and doctor management, patient-doctor assignments, and appointment scheduling. All access to clinic-owned data is server-authorized and tenant-scoped. Clinical records, prescriptions, and billing remain unimplemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
+This repository contains Phases 1-10: project foundation, MongoDB/Mongoose infrastructure, first-party authentication, platform dashboard, clinic provisioning, patient and doctor management, patient-doctor assignments, appointment scheduling, and clinical encounters. All access to clinic-owned data is server-authorized and tenant-scoped. Prescriptions and billing remain unimplemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
 
 ## Technology stack
 
@@ -46,6 +46,7 @@ Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` w
 MongoDB's official guides cover [connecting from an application](https://www.mongodb.com/docs/atlas/driver-connection/), [database users and driver connection strings](https://www.mongodb.com/docs/atlas/connect-to-database-deployment/), and [IP access lists](https://www.mongodb.com/docs/atlas/security/ip-access-list/).
 
 See [docs/database-architecture.md](docs/database-architecture.md) for connection, tenant isolation, and index management decisions.
+See [docs/clinical-encounters-architecture.md](docs/clinical-encounters-architecture.md) for encounter access, numbering, finalization, and sensitive-data boundaries.
 
 ## Development commands
 
@@ -56,6 +57,7 @@ npm test         # Run database unit tests; no database connection is required
 npm run db:verify:auth-test # Verify the isolated mediflow_test target (read-only)
 npm run test:auth:integration # Run auth flows against mediflow_test only
 node --conditions=react-server --import tsx --test tests/clinics.integration.test.ts # Clinic, invitation, and patient isolation flows against mediflow_test only
+node --conditions=react-server --import tsx --test --test-name-pattern="clinical encounters" tests/clinics.integration.test.ts # Focused clinical encounter integration checks against mediflow_test only
 node --conditions=react-server --import tsx --test --test-name-pattern="appointment bookings" tests/clinics.integration.test.ts # Focused appointment transaction checks against mediflow_test
 npm run db:verify # Verify a configured development/test Atlas connection
 npm run db:indexes # Create declared indexes in a development/test database; run before clinic provisioning and patient registration
