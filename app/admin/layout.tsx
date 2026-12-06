@@ -2,14 +2,17 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { notFound, redirect } from "next/navigation";
+import { AdminShell } from "@/components/admin/admin-shell";
 import { AuthError } from "@/lib/auth/errors";
 import { requirePlatformAdmin } from "@/lib/auth/authorization";
+import type { SafeUser } from "@/types/auth";
 
 async function PlatformAdminGate({ children }: { children: ReactNode }) {
   await io();
 
+  let user: SafeUser;
   try {
-    await requirePlatformAdmin();
+    user = await requirePlatformAdmin();
   } catch (error) {
     if (error instanceof AuthError && error.code === "UNAUTHENTICATED") {
       redirect("/login");
@@ -22,7 +25,7 @@ async function PlatformAdminGate({ children }: { children: ReactNode }) {
     throw error;
   }
 
-  return children;
+  return <AdminShell user={user}>{children}</AdminShell>;
 }
 
 function AdminRouteFallback() {

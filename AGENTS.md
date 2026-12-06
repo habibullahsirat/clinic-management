@@ -119,6 +119,16 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Deny access by default and grant only the permissions required for the operation.
 - Never expose secrets through `NEXT_PUBLIC_*`; only public, non-sensitive configuration may use that prefix.
 
+## Platform admin dashboard
+
+- Keep `/admin/*` routes behind the server-side platform-admin gate. Dashboard pages that load privileged data must also authorize before querying it.
+- Dashboard APIs must independently call the existing platform-admin authorization helper and return safe DTOs only.
+- Platform overview metrics may use efficient aggregate/count queries, but must not load or expose individual account, clinic, or membership records.
+- Use Server Components for initial dashboard data and SWR only for client-side revalidation. Hide stale privileged metrics when a revalidation request reports expired authentication or forbidden access.
+- Do not fabricate chart series, activity, patients, appointments, revenue, or historical trends.
+- Keep admin navigation for unimplemented modules disabled and clearly labeled as coming soon, or omit it.
+- Preserve the existing auth gate, session, Origin protection, and logout endpoint when changing the admin shell.
+
 ## Error handling
 
 - Handle expected failures explicitly and return safe, actionable messages.

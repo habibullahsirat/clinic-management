@@ -20,6 +20,7 @@ import { SessionModel } from "@/lib/models/Session";
 import { UserModel } from "@/lib/models/user";
 import { connectToDatabase } from "@/lib/mongodb";
 import { EMAIL_LOGIN_FAILURE_LIMIT } from "@/lib/auth/rate-limit";
+import { getPlatformDashboardSummary, type PlatformDashboardSummary } from "@/lib/admin/dashboard";
 
 loadEnvConfig(process.cwd());
 
@@ -67,6 +68,7 @@ let activeClinicId = "";
 let suspendedClinicId = "";
 let invitedClinicId = "";
 let otherClinicId = "";
+let dashboardBaseline: PlatformDashboardSummary | undefined;
 
 function assertDatabaseName(uri: string, expectedName: string): void {
   const name = decodeURIComponent(new URL(uri).pathname.slice(1).split("/")[0] ?? "");
@@ -150,6 +152,7 @@ before(async () => {
   for (const model of [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel]) {
     await model.createIndexes();
   }
+  dashboardBaseline = await getPlatformDashboardSummary();
 
   const duplicateEmailUser = await UserModel.create({
     firstName: "Integration", lastName: "Duplicate", email: emailFor("duplicate-email"),
@@ -244,6 +247,22 @@ test("authentication integration against the explicitly verified mediflow_test d
       ...(cookie ? { cookie } : {}),
     },
     body: JSON.stringify({ email, password }),
+  });
+
+  await t.test("public landing and sign-in pages remain accessible", async () => {
+    const landing = await fetch(`${baseUrl}/`);
+    assert.equal(landing.status, 200);
+    assert.match(await landing.text(), /MediFlow/);
+    const loginPage = await fetch(`${baseUrl}/login`);
+    assert.equal(loginPage.status, 200);
+    assert.match(await loginPage.text(), /Sign in with the account/);
+  });
+
+  await t.test("unauthenticated visitors cannot see platform dashboard content", async () => {
+    const dashboard = await fetch(`${baseUrl}/admin/dashboard`);
+    const body = await dashboard.text();
+    assert.equal(body.includes("Platform overview"), false);
+    assert.equal(body.includes(adminEmail), false);
   });
 
   await t.test("Origin protection rejects cross-site login and logout requests", async () => {
@@ -346,7 +365,7 @@ test("authentication integration against the explicitly verified mediflow_test d
     assert.ok(adminCookie);
     const dashboard = await fetch(`${baseUrl}/admin/dashboard`, { headers: { cookie: adminCookie } });
     assert.equal(dashboard.status, 200);
-    assert.match(await dashboard.text(), /Dashboard foundation/);
+    assert.match(await dashboard.text(), /Platform overview/);
   });
 
   await t.test("ordinary users cannot access platform administration", async () => {
@@ -355,8 +374,59 @@ test("authentication integration against the explicitly verified mediflow_test d
     assert.ok(cookie);
     const dashboard = await fetch(`${baseUrl}/admin/dashboard`, { headers: { cookie } });
     const body = await dashboard.text();
-    assert.equal(body.includes("Dashboard foundation"), false);
-    assert.equal(body.includes("Platform administrator"), false);
+    assert.equal(body.includes("Platform overview"), false);
+    assert.equal(body.includes("Administrator access"), false);
+  });
+
+  await t.test("dashboard summary API rejects unauthenticated access", async () => {
+    const response = await fetch(`${baseUrl}/api/admin/dashboard/summary`);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("content-type") ?? "", /application\/json/);
+  });
+
+  await t.test("ordinary users cannot access dashboard summary data", async () => {
+    const signedIn = await login(regularEmail, testPassword);
+    const cookie = signedIn.headers.get("set-cookie")?.split(";", 1)[0];
+    assert.ok(cookie);
+    const response = await fetch(`${baseUrl}/api/admin/dashboard/summary`, { headers: { cookie } });
+    assert.equal(response.status, 403);
+    assert.match(response.headers.get("content-type") ?? "", /application\/json/);
+  });
+
+  await t.test("platform administrator receives accurate counts without account records", async () => {
+    assert.ok(dashboardBaseline);
+    const signedIn = await login(adminEmail, testPassword);
+    assert.equal(signedIn.status, 200);
+    const cookie = signedIn.headers.get("set-cookie")?.split(";", 1)[0];
+    assert.ok(cookie);
+
+    const response = await fetch(`${baseUrl}/api/admin/dashboard/summary`, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const summary = await response.json() as PlatformDashboardSummary;
+    assert.deepEqual(summary, {
+      users: { total: dashboardBaseline.users.total + 4, active: dashboardBaseline.users.active + 3 },
+      clinics: { total: dashboardBaseline.clinics.total + 4, active: dashboardBaseline.clinics.active + 4 },
+      memberships: { total: dashboardBaseline.memberships.total + 3, active: dashboardBaseline.memberships.active + 1 },
+      platformAdministrators: dashboardBaseline.platformAdministrators + 1,
+    });
+
+    const serializedSummary = JSON.stringify(summary);
+    assert.equal(serializedSummary.includes("passwordHash"), false);
+    assert.equal(serializedSummary.includes(adminEmail), false);
+    assert.equal(serializedSummary.includes(regularEmail), false);
+    assert.equal("usersList" in summary, false);
+  });
+
+  await t.test("dashboard route renders actual summary data for platform administrators", async () => {
+    const signedIn = await login(adminEmail, testPassword);
+    const cookie = signedIn.headers.get("set-cookie")?.split(";", 1)[0];
+    assert.ok(cookie);
+    const dashboard = await fetch(`${baseUrl}/admin/dashboard`, { headers: { cookie } });
+    assert.equal(dashboard.status, 200);
+    const body = await dashboard.text();
+    assert.match(body, /Platform overview/);
+    assert.match(body, /Registered users/);
+    assert.match(body, /Administrator access/);
   });
 
   await t.test("session expiration and revocation are enforced by the API", async () => {
@@ -393,6 +463,8 @@ test("authentication integration against the explicitly verified mediflow_test d
     assert.equal(await findValidSession(rawToken), null);
     const afterLogout = await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie } });
     assert.equal(afterLogout.status, 401);
+    const protectedDashboardAfterLogout = await fetch(`${baseUrl}/admin/dashboard`, { headers: { cookie } });
+    assert.equal((await protectedDashboardAfterLogout.text()).includes("Platform overview"), false);
   });
 
   await t.test("email-based persistent throttling blocks after the configured failure limit", async () => {

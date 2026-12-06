@@ -11,7 +11,7 @@ MediFlow is a clinic management SaaS project planned around multi-tenant clinic 
 
 ## Current implementation status
 
-This repository contains the Phase 1 UI foundation, Phase 2 database infrastructure, and Phase 3 first-party authentication foundation: a Next.js App Router application, Mongoose connection and foundational models, email/password login, MongoDB-backed sessions, persistent login throttling, platform-admin protection, and membership authorization helpers. Clinic provisioning and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
+This repository contains the Phase 1 UI foundation, Phase 2 database infrastructure, Phase 3 first-party authentication foundation, and Phase 4 platform admin dashboard. The protected dashboard renders live aggregate counts for users, clinics, memberships, and platform administrators, with responsive admin navigation and server-verified access. Clinic provisioning and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
 
 ## Technology stack
 
@@ -70,9 +70,11 @@ Open [http://localhost:3000](http://localhost:3000) after starting the developme
 ```text
 app/                 App Router routes and route boundaries
   admin/dashboard/   Administrative dashboard foundation
-  api/               Future Next.js Route Handlers
+  api/admin/         Protected platform dashboard summary Route Handler
+  api/auth/          Login, logout, and current-user Route Handlers
   login/             Sign-in placeholder
 components/          Shared and business-area UI components
+  admin/             Authenticated shell, dashboard overview, and logout
   ui/                shadcn/ui components
 hooks/               Reusable client hooks
 lib/                 Shared utilities and future server modules
@@ -93,6 +95,9 @@ public/              Static assets
 1. **Phase 1 - Foundation:** project setup, route placeholders, styling, and shared client data-fetching configuration. Complete.
 2. **Phase 2 - Data layer:** MongoDB connection infrastructure, foundational Mongoose models, and tenant isolation conventions. Complete.
 3. **Phase 3 - Authentication:** first-party login, MongoDB sessions, authorization foundation, and initial admin bootstrap. Complete; operational review and security hardening remain necessary before production.
-4. **Future phases:** clinic provisioning and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
+4. **Phase 4 - Platform admin dashboard:** responsive authenticated shell and live aggregate overview for users, clinics, memberships, and platform administrators. Implemented; awaiting review.
+5. **Future phases:** clinic provisioning and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
 
 See [docs/authentication-architecture.md](docs/authentication-architecture.md) for configuration, bootstrap, session behavior, and security limitations. Before bootstrap, point `MONGODB_URI` at the intended development database, configure `AUTH_SECRET`, and run `npm run db:indexes`. The interactive bootstrap requires a terminal and cannot create a second initial platform administrator. Auth integration tests require a separate `MONGODB_TEST_URI` targeting exactly `mediflow_test`; they do not fall back to `MONGODB_URI` and generate an ephemeral test-only `AUTH_SECRET`.
+
+See [docs/admin-dashboard-architecture.md](docs/admin-dashboard-architecture.md) for dashboard authorization, metrics, revalidation, and UI structure.

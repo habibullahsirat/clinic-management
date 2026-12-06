@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import mongoose from "mongoose";
 import { DatabaseError, toDatabaseError } from "@/lib/database-errors";
+import { platformDashboardUnavailableResponse } from "@/lib/admin/dashboard-response";
 import { getMongoUri } from "@/lib/env";
 import { connectToDatabase } from "@/lib/mongodb";
 import { ClinicModel } from "@/lib/models/clinic";
@@ -213,4 +214,22 @@ test("ObjectId helpers accept only canonical 24-character hexadecimal IDs", () =
   assert.equal(safeFailure.message, "The database operation could not be completed.");
   assert.equal(safeFailure.originalError, privateFailure);
   assert.equal(toDatabaseError({ code: 11000 }).code, "DUPLICATE_KEY");
+});
+
+test("dashboard summary failures return a generic safe API error", async () => {
+  const privateFailure = new Error("private database detail and credential-like value");
+  const logged: unknown[][] = [];
+  const originalError = console.error;
+  console.error = (...values: unknown[]) => { logged.push(values); };
+
+  try {
+    const response = platformDashboardUnavailableResponse(privateFailure);
+    assert.equal(response.status, 503);
+    const body = await response.json() as { error: string };
+    assert.deepEqual(body, { error: "Platform summary is temporarily unavailable." });
+    assert.equal(JSON.stringify(body).includes("private database detail"), false);
+    assert.deepEqual(logged, [["Platform dashboard summary is unavailable:", "DATABASE_OPERATION_FAILED"]]);
+  } finally {
+    console.error = originalError;
+  }
 });
