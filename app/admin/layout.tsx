@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { AuthError } from "@/lib/auth/errors";
 import { requirePlatformAdmin } from "@/lib/auth/authorization";
 
 async function PlatformAdminGate({ children }: { children: ReactNode }) {
+  await io();
+
   try {
     await requirePlatformAdmin();
   } catch (error) {
