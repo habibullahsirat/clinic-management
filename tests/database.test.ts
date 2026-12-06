@@ -141,9 +141,11 @@ test("models register once and declare the required indexes", () => {
   assert.deepEqual(UserModel.schema.indexes().map(([fields, options]) => ({ fields, unique: options.unique })), [
     { fields: { email: 1 }, unique: true },
   ]);
-  assert.deepEqual(ClinicModel.schema.indexes().map(([fields, options]) => ({ fields, unique: options.unique })), [
-    { fields: { slug: 1 }, unique: true },
-  ]);
+  const clinicIndexes = ClinicModel.schema.indexes();
+  assert.ok(clinicIndexes.some(([fields, options]) => fields.slug === 1 && options.unique === true));
+  assert.ok(clinicIndexes.some(([fields]) => fields.name === "text" && fields.slug === "text"));
+  assert.ok(clinicIndexes.some(([fields]) => fields.isActive === 1 && fields.createdAt === -1));
+  assert.ok(clinicIndexes.some(([fields]) => fields.createdAt === -1 && fields._id === -1));
   assert.deepEqual(
     MembershipModel.schema.indexes().map(([fields, options]) => ({ fields, unique: options.unique })),
     [

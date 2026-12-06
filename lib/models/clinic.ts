@@ -75,6 +75,9 @@ const clinicSchema = new Schema<Clinic>(
 );
 
 clinicSchema.index({ slug: 1 }, { unique: true, name: "clinic_slug_unique" });
+clinicSchema.index({ name: "text", slug: "text" }, { name: "clinic_name_slug_search" });
+clinicSchema.index({ isActive: 1, createdAt: -1 }, { name: "clinic_status_created_lookup" });
+clinicSchema.index({ createdAt: -1, _id: -1 }, { name: "clinic_created_pagination" });
 
 export const ClinicModel: Model<Clinic> =
   (mongoose.models.Clinic as Model<Clinic> | undefined) ?? mongoose.model<Clinic>("Clinic", clinicSchema);

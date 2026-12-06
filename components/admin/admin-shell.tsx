@@ -49,6 +49,7 @@ function NavigationContents({
 }) {
   const pathname = usePathname();
   const dashboardActive = pathname === "/admin/dashboard";
+  const clinicsActive = pathname === "/admin/clinics" || pathname.startsWith("/admin/clinics/");
 
   return (
     <nav aria-label="Platform navigation" className="flex-1 space-y-7 overflow-y-auto px-3 py-6">
@@ -87,19 +88,20 @@ function NavigationContents({
           <span className="sr-only">Management</span>
         )}
         <div className="mt-2 space-y-1">
-          <span
-            aria-disabled="true"
-            title={collapsed ? "Clinics — coming soon" : undefined}
-            className={`flex min-h-11 cursor-not-allowed items-center gap-3 rounded-xl px-3 text-sm text-slate-400 ${collapsed ? "justify-center" : ""}`}
+          <Link
+            href="/admin/clinics"
+            onClick={onNavigate}
+            title={collapsed ? "Clinics" : undefined}
+            aria-current={clinicsActive ? "page" : undefined}
+            className={`group flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+              clinicsActive
+                ? "bg-teal-50 text-teal-900 ring-1 ring-inset ring-teal-100"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+            } ${collapsed ? "justify-center" : ""}`}
           >
-            <Building2 aria-hidden="true" className="size-[1.1rem] shrink-0" />
-            {!collapsed ? (
-              <>
-                <span className="flex-1">Clinics</span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500">Soon</span>
-              </>
-            ) : <span className="sr-only">Clinics, coming soon</span>}
-          </span>
+            <Building2 aria-hidden="true" className={`size-[1.1rem] shrink-0 ${clinicsActive ? "text-teal-700" : "text-slate-400 group-hover:text-slate-600"}`} />
+            {!collapsed ? <span>Clinics</span> : <span className="sr-only">Clinics</span>}
+          </Link>
           <span
             aria-disabled="true"
             title={collapsed ? "People — coming soon" : undefined}
@@ -255,7 +257,7 @@ export function AdminShell({ user, children }: AdminShellProps) {
   const currentTitle = pathname === "/admin/dashboard" ? "Dashboard" : "Administration";
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#f6f8fb] text-slate-900">
+    <div className="min-h-screen bg-[#f6f8fb] text-slate-900">
       <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-slate-200/80 bg-white lg:flex ${collapsed ? "w-[5.25rem]" : "w-[17rem]"} flex-col transition-[width] duration-200`}>
         <Sidebar user={user} collapsed={collapsed} onToggleCollapse={() => setCollapsed((value) => !value)} />
       </aside>
@@ -267,7 +269,7 @@ export function AdminShell({ user, children }: AdminShellProps) {
         onClick={(event) => {
           if (event.target === event.currentTarget) setMobileOpen(false);
         }}
-        className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 text-left backdrop:bg-slate-950/45 open:flex lg:hidden"
+        className="fixed inset-0 m-0 h-dvh max-h-none w-auto max-w-none border-0 bg-transparent p-0 text-left backdrop:bg-slate-950/45 open:flex lg:hidden"
       >
         <div className="h-full w-[18rem] max-w-[calc(100vw-3rem)] border-r border-slate-200 bg-white shadow-2xl shadow-slate-950/20">
           <Sidebar

@@ -1,6 +1,6 @@
 # Authentication and authorization architecture
 
-MediFlow uses first-party server-side authentication. Authentication is implemented for the initial platform administration foundation only; it does not provision clinics or implement healthcare workflows. Do not treat the current application as production-ready or use it to store patient information.
+MediFlow uses first-party server-side authentication. Platform administration can provision clinics and invite an initial owner. No patient or clinical workflows are implemented. Do not treat the current application as production-ready or use it to store patient information.
 
 ## Passwords and user identity
 

@@ -1,0 +1,308 @@
+import "server-only";
+
+import { createHash, randomBytes } from "node:crypto";
+import mongoose, { Types } from "mongoose";
+import { Resend } from "resend";
+import { hashPassword } from "@/lib/auth/password";
+import { validateNewPassword } from "@/lib/auth/validation";
+import { ClinicInvitationModel } from "@/lib/models/ClinicInvitation";
+import { ClinicModel } from "@/lib/models/clinic";
+import { MembershipModel } from "@/lib/models/membership";
+import { UserModel } from "@/lib/models/user";
+import { connectToDatabase } from "@/lib/mongodb";
+import { ClinicInputError, validateInvitationEmail } from "@/lib/clinics/validation";
+import type { SafeUser } from "@/types/auth";
+
+const invitationLifetimeMs = 7 * 24 * 60 * 60 * 1000;
+const invitationTokenPattern = /^[A-Za-z0-9_-]{43}$/;
+
+async function lockActiveClinic(clinicId: Types.ObjectId, session: mongoose.ClientSession): Promise<void> {
+  // Writing the clinic in the transaction serializes provisioning/acceptance against deactivation.
+  const result = await ClinicModel.updateOne(
+    { _id: clinicId, isActive: true },
+    { $inc: { __v: 1 } },
+    { session },
+  );
+  if (result.matchedCount !== 1) throw new InvitationOperationError("INACTIVE_CLINIC");
+}
+
+export type InvitationFailureCode = "NOT_FOUND" | "INACTIVE_CLINIC" | "EXISTING_OWNER" | "EXISTING_MEMBERSHIP" | "EXISTING_ACCOUNT" | "ALREADY_USED";
+
+export class InvitationOperationError extends Error {
+  constructor(readonly code: InvitationFailureCode) {
+    super("The clinic invitation could not be completed.");
+    this.name = "InvitationOperationError";
+  }
+}
+
+export class InvitationDeliveryError extends Error {
+  constructor() {
+    super("Invitation email could not be sent.");
+    this.name = "InvitationDeliveryError";
+  }
+}
+
+export interface CreatedOwnerInvitation {
+  invitationId: string;
+  clinicId: string;
+  email: string;
+  clinicName: string;
+  token: string;
+  expiresAt: Date;
+}
+
+export function hashInvitationToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+function createInvitationToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export async function createClinicWithOwnerInvitation(input: {
+  clinic: Omit<Parameters<typeof ClinicModel.create>[0], "_id">;
+  createdBy: string;
+  ownerEmail: string;
+}): Promise<{ clinicId: string; invitation: CreatedOwnerInvitation }> {
+  await connectToDatabase();
+  const email = validateInvitationEmail(input.ownerEmail);
+  const token = createInvitationToken();
+  const expiresAt = new Date(Date.now() + invitationLifetimeMs);
+  const session = await mongoose.startSession();
+  let result: { clinicId: string; invitationId: string; clinicName: string } | undefined;
+  try {
+    await session.withTransaction(async () => {
+      const [clinic] = await ClinicModel.create([input.clinic], { session });
+      const [invitation] = await ClinicInvitationModel.create([{
+        clinic: clinic._id,
+        email,
+        role: "OWNER",
+        tokenHash: hashInvitationToken(token),
+        expiresAt,
+        status: "PENDING",
+        deliveryStatus: "PENDING",
+        createdBy: new Types.ObjectId(input.createdBy),
+      }], { session });
+      result = { clinicId: clinic._id.toString(), invitationId: invitation._id.toString(), clinicName: clinic.name };
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (!result) throw new Error("Clinic provisioning transaction returned no result.");
+  return {
+    clinicId: result.clinicId,
+    invitation: { ...result, email, token, expiresAt },
+  };
+}
+
+export async function createOwnerInvitation(input: {
+  clinicId: string;
+  email: string;
+  createdBy: string;
+  replaceExisting: boolean;
+}): Promise<CreatedOwnerInvitation> {
+  await connectToDatabase();
+  const email = validateInvitationEmail(input.email);
+  const clinicObjectId = new Types.ObjectId(input.clinicId);
+  const token = createInvitationToken();
+  const expiresAt = new Date(Date.now() + invitationLifetimeMs);
+  const session = await mongoose.startSession();
+  let result: Omit<CreatedOwnerInvitation, "token" | "expiresAt"> | undefined;
+  try {
+    await session.withTransaction(async () => {
+      const clinic = await ClinicModel.findById(clinicObjectId).session(session);
+      if (!clinic) throw new InvitationOperationError("NOT_FOUND");
+      if (!clinic.isActive) throw new InvitationOperationError("INACTIVE_CLINIC");
+      await lockActiveClinic(clinicObjectId, session);
+
+      if (await MembershipModel.exists({ clinic: clinicObjectId, role: "OWNER" }).session(session)) {
+        throw new InvitationOperationError("EXISTING_OWNER");
+      }
+
+      const pending = await ClinicInvitationModel.findOne({ clinic: clinicObjectId, status: "PENDING" }).session(session);
+      if (pending && pending.expiresAt.getTime() > Date.now() && !input.replaceExisting) {
+        throw new InvitationOperationError("ALREADY_USED");
+      }
+      if (pending) {
+        pending.status = "REVOKED";
+        pending.revokedAt = new Date();
+        await pending.save({ session });
+      }
+
+      const [invitation] = await ClinicInvitationModel.create([{
+        clinic: clinic._id,
+        email,
+        role: "OWNER",
+        tokenHash: hashInvitationToken(token),
+        expiresAt,
+        status: "PENDING",
+        deliveryStatus: "PENDING",
+        createdBy: new Types.ObjectId(input.createdBy),
+      }], { session });
+      result = { invitationId: invitation._id.toString(), clinicId: clinic._id.toString(), email, clinicName: clinic.name };
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (!result) throw new Error("Owner invitation transaction returned no result.");
+  return { ...result, token, expiresAt };
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] ?? character);
+}
+
+export async function deliverOwnerInvitation(invitation: CreatedOwnerInvitation): Promise<boolean> {
+  let delivered = false;
+  try {
+    const storedInvitation = await ClinicInvitationModel.findOne({
+      _id: invitation.invitationId,
+      status: "PENDING",
+      expiresAt: { $gt: new Date() },
+    }).select("clinic").lean();
+    if (!storedInvitation || !await ClinicModel.exists({ _id: storedInvitation.clinic, isActive: true })) return false;
+
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    const from = process.env.MAIL_FROM?.trim();
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+    if (!apiKey || !from || !appUrl) throw new InvitationDeliveryError();
+    const origin = new URL(appUrl).origin;
+    const acceptanceUrl = `${origin}/accept-invitation?token=${encodeURIComponent(invitation.token)}`;
+    const resend = new Resend(apiKey);
+    const clinicName = escapeHtml(invitation.clinicName);
+    const expiration = invitation.expiresAt.toUTCString();
+    const plainClinicName = invitation.clinicName;
+    const result = await resend.emails.send({
+      from,
+      to: invitation.email,
+      subject: `You are invited to manage ${plainClinicName} on MediFlow`,
+      text: `You have been invited to become the owner of ${plainClinicName} on MediFlow. This secure invitation expires ${expiration}. Accept it here: ${acceptanceUrl}`,
+      html: `<div style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.6;max-width:600px;margin:auto"><div style="font-weight:700;font-size:20px;color:#115e59">MediFlow</div><h1 style="font-size:22px">Clinic owner invitation</h1><p>You have been invited to become the owner of <strong>${clinicName}</strong> on MediFlow.</p><p>The secure invitation expires ${escapeHtml(expiration)}.</p><p><a href="${escapeHtml(acceptanceUrl)}" style="display:inline-block;background:#115e59;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none">Review invitation</a></p><p>If you were not expecting this invitation, you can ignore this email.</p></div>`,
+    }, { idempotencyKey: `clinic-invitation/${invitation.invitationId}` });
+    if (result.error) throw new InvitationDeliveryError();
+    delivered = true;
+  } catch {
+    await ClinicInvitationModel.updateOne(
+      { _id: invitation.invitationId, status: "PENDING" },
+      { $set: { deliveryStatus: "FAILED" } },
+    );
+    return false;
+  }
+
+  if (delivered) {
+    const result = await ClinicInvitationModel.updateOne(
+      { _id: invitation.invitationId, status: "PENDING", expiresAt: { $gt: new Date() } },
+      { $set: { deliveryStatus: "SENT", sentAt: new Date() } },
+    );
+    return result.modifiedCount === 1;
+  }
+  return delivered;
+}
+
+export async function getPublicInvitation(token: string) {
+  if (!invitationTokenPattern.test(token)) return null;
+  await connectToDatabase();
+  const now = new Date();
+  const invitation = await ClinicInvitationModel.findOne({
+    tokenHash: hashInvitationToken(token), status: "PENDING", expiresAt: { $gt: now },
+  }).select("clinic email expiresAt");
+  if (!invitation) return null;
+  const clinic = await ClinicModel.findOne({ _id: invitation.clinic, isActive: true }).select("name");
+  if (!clinic) return null;
+  const accountExists = Boolean(await UserModel.exists({ email: invitation.email }));
+  return {
+    clinicName: clinic.name,
+    email: invitation.email,
+    expiresAt: invitation.expiresAt.toISOString(),
+    accountExists,
+  };
+}
+
+export async function acceptOwnerInvitation(input: {
+  token: string;
+  currentUser: SafeUser | null;
+  firstName?: unknown;
+  lastName?: unknown;
+  password?: unknown;
+}): Promise<{ clinicId: string; clinicName: string; email: string }> {
+  if (!invitationTokenPattern.test(input.token)) throw new InvitationOperationError("NOT_FOUND");
+  await connectToDatabase();
+  const tokenHash = hashInvitationToken(input.token);
+  const now = new Date();
+  const snapshot = await ClinicInvitationModel.findOne({ tokenHash, status: "PENDING", expiresAt: { $gt: now } }).select("email");
+  if (!snapshot) throw new InvitationOperationError("NOT_FOUND");
+
+  let userId: Types.ObjectId;
+  let newUserInput: { firstName: string; lastName: string; email: string; passwordHash: string } | undefined;
+  if (input.currentUser) {
+    if (input.currentUser.email !== snapshot.email) throw new InvitationOperationError("EXISTING_ACCOUNT");
+    userId = new Types.ObjectId(input.currentUser.id);
+  } else {
+    if (await UserModel.exists({ email: snapshot.email })) throw new InvitationOperationError("EXISTING_ACCOUNT");
+    const firstName = typeof input.firstName === "string" ? input.firstName.trim() : "";
+    const lastName = typeof input.lastName === "string" ? input.lastName.trim() : "";
+    if (!firstName || firstName.length > 100 || !lastName || lastName.length > 100) throw new ClinicInputError("Enter your first and last name.");
+    const password = validateNewPassword(input.password);
+    newUserInput = { firstName, lastName, email: snapshot.email, passwordHash: await hashPassword(password) };
+    userId = new Types.ObjectId();
+  }
+
+  const session = await mongoose.startSession();
+  let accepted: { clinicId: string; clinicName: string; email: string } | undefined;
+  try {
+    await session.withTransaction(async () => {
+      const invitation = await ClinicInvitationModel.findOne({ tokenHash, status: "PENDING", expiresAt: { $gt: now } }).session(session);
+      if (!invitation) throw new InvitationOperationError("ALREADY_USED");
+      const clinic = await ClinicModel.findOne({ _id: invitation.clinic, isActive: true }).session(session);
+      if (!clinic) throw new InvitationOperationError("INACTIVE_CLINIC");
+      await lockActiveClinic(clinic._id, session);
+      if (await MembershipModel.exists({ clinic: clinic._id, role: "OWNER" }).session(session)) {
+        throw new InvitationOperationError("EXISTING_OWNER");
+      }
+
+      if (newUserInput) {
+        const [user] = await UserModel.create([{
+          ...newUserInput,
+          _id: userId,
+          platformRole: "USER",
+          isActive: true,
+        }], { session });
+        userId = user._id;
+      } else {
+        const existingMembership = await MembershipModel.exists({ user: userId, clinic: clinic._id }).session(session);
+        if (existingMembership) throw new InvitationOperationError("EXISTING_MEMBERSHIP");
+      }
+
+      await MembershipModel.create([{
+        user: userId,
+        clinic: clinic._id,
+        role: "OWNER",
+        status: "ACTIVE",
+        joinedAt: now,
+      }], { session });
+      const update = await ClinicInvitationModel.updateOne(
+        { _id: invitation._id, status: "PENDING", expiresAt: { $gt: now } },
+        { $set: { status: "ACCEPTED", acceptedAt: now } },
+        { session },
+      );
+      if (update.modifiedCount !== 1) throw new InvitationOperationError("ALREADY_USED");
+      accepted = { clinicId: clinic._id.toString(), clinicName: clinic.name, email: invitation.email };
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (!accepted) throw new InvitationOperationError("ALREADY_USED");
+  return accepted;
+}
+
+export async function revokeOwnerInvitation(clinicId: string, invitationId: string): Promise<boolean> {
+  await connectToDatabase();
+  const now = new Date();
+  const result = await ClinicInvitationModel.updateOne(
+    { _id: invitationId, clinic: clinicId, status: "PENDING" },
+    { $set: { status: "REVOKED", revokedAt: now } },
+  );
+  return result.modifiedCount === 1;
+}

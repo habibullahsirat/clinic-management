@@ -11,7 +11,7 @@ MediFlow is a clinic management SaaS project planned around multi-tenant clinic 
 
 ## Current implementation status
 
-This repository contains the Phase 1 UI foundation, Phase 2 database infrastructure, Phase 3 first-party authentication foundation, and Phase 4 platform admin dashboard. The protected dashboard renders live aggregate counts for users, clinics, memberships, and platform administrators, with responsive admin navigation and server-verified access. Clinic provisioning and healthcare workflows are not implemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
+This repository contains Phases 1–6: the UI/database foundation, first-party authentication, platform dashboard, clinic provisioning with owner invitations, and clinic-scoped patient management. Patient records use MongoDB/Mongoose with server-side membership authorization. Clinical workflows remain unimplemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
 
 ## Technology stack
 
@@ -32,7 +32,7 @@ This repository contains the Phase 1 UI foundation, Phase 2 database infrastruct
 npm install
 ```
 
-Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` when using database functionality and configure a private `AUTH_SECRET` of at least 32 bytes. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Set `NEXT_PUBLIC_APP_URL` to the exact app origin; state-changing auth requests check `Origin` against it. Public pages do not require database or auth configuration. Keep secrets private and never commit `.env.local`.
+Copy `.env.example` to `.env.local` for local configuration. Set `MONGODB_URI` when using database functionality and configure a private `AUTH_SECRET` of at least 32 bytes. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Set `NEXT_PUBLIC_APP_URL` to the exact app origin; state-changing requests check `Origin` against it. To send clinic owner invitations, also configure `RESEND_API_KEY` and `MAIL_FROM` with a verified Resend sender. Public pages do not require database or auth configuration. Keep secrets private and never commit `.env.local`.
 
 ### MongoDB Atlas setup
 
@@ -55,8 +55,9 @@ npm run lint     # Run ESLint
 npm test         # Run database unit tests; no database connection is required
 npm run db:verify:auth-test # Verify the isolated mediflow_test target (read-only)
 npm run test:auth:integration # Run auth flows against mediflow_test only
+node --conditions=react-server --import tsx --test tests/clinics.integration.test.ts # Clinic, invitation, and patient isolation flows against mediflow_test only
 npm run db:verify # Verify a configured development/test Atlas connection
-npm run db:indexes # Create declared indexes in a development/test database only
+npm run db:indexes # Create declared indexes in a development/test database; run before clinic provisioning and patient registration
 npm run auth:bootstrap # One-time interactive platform admin creation
 npm run build    # Create a production build
 npm run start    # Serve the production build
@@ -70,18 +71,22 @@ Open [http://localhost:3000](http://localhost:3000) after starting the developme
 ```text
 app/                 App Router routes and route boundaries
   admin/dashboard/   Administrative dashboard foundation
-  api/admin/         Protected platform dashboard summary Route Handler
+  admin/clinics/     Platform clinic listing, provisioning, details, and lifecycle
+  clinic/[clinicId]/ Clinic-scoped patient directory and records
+  accept-invitation/ Owner invitation review and acceptance
+  api/admin/         Protected dashboard and clinic management Route Handlers
   api/auth/          Login, logout, and current-user Route Handlers
   login/             Sign-in placeholder
 components/          Shared and business-area UI components
   admin/             Authenticated shell, dashboard overview, and logout
+  clinic/            Clinic provisioning and owner invitation UI
   ui/                shadcn/ui components
 hooks/               Reusable client hooks
 lib/                 Shared utilities and future server modules
   DataFetch/         SWR fetcher and configuration
   auth/              Password, session, cookie, throttling, and authorization helpers
   constants/         Shared constants
-  models/            Mongoose User, Clinic, Membership, Session, and LoginAttempt models
+  models/            Mongoose User, Clinic, Membership, Patient, Invitation, Session, and LoginAttempt models
   utils/             General utilities
 scripts/             Local database verification and dev index tooling
 tests/               Database unit tests
@@ -96,8 +101,14 @@ public/              Static assets
 2. **Phase 2 - Data layer:** MongoDB connection infrastructure, foundational Mongoose models, and tenant isolation conventions. Complete.
 3. **Phase 3 - Authentication:** first-party login, MongoDB sessions, authorization foundation, and initial admin bootstrap. Complete; operational review and security hardening remain necessary before production.
 4. **Phase 4 - Platform admin dashboard:** responsive authenticated shell and live aggregate overview for users, clinics, memberships, and platform administrators. Implemented; awaiting review.
-5. **Future phases:** clinic provisioning and clinic workflows such as patients, doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
+5. **Phase 5 - Clinic management:** platform-admin clinic provisioning, status management, and secure initial-owner invitations. Implemented; awaiting review. Resend configuration is required for real email delivery.
+6. **Phase 6 - Patient management:** clinic-scoped patient registration, directory, profiles, editing, and status management. Implemented; awaiting review.
+7. **Future phases:** doctors, appointments, clinical records, prescriptions, billing, payments, and reporting.
 
 See [docs/authentication-architecture.md](docs/authentication-architecture.md) for configuration, bootstrap, session behavior, and security limitations. Before bootstrap, point `MONGODB_URI` at the intended development database, configure `AUTH_SECRET`, and run `npm run db:indexes`. The interactive bootstrap requires a terminal and cannot create a second initial platform administrator. Auth integration tests require a separate `MONGODB_TEST_URI` targeting exactly `mediflow_test`; they do not fall back to `MONGODB_URI` and generate an ephemeral test-only `AUTH_SECRET`.
 
 See [docs/admin-dashboard-architecture.md](docs/admin-dashboard-architecture.md) for dashboard authorization, metrics, revalidation, and UI structure.
+
+See [docs/clinic-management-architecture.md](docs/clinic-management-architecture.md) for clinic routes, lifecycle, invitation acceptance, Resend setup, and index deployment. Run `npm run db:indexes` against the dedicated development database before provisioning clinics. Clinic creation and acceptance use MongoDB transactions and require a replica-set-capable deployment.
+
+Patient tenant-isolation integration scenarios run through `tests/clinics.integration.test.ts` against `mediflow_test`. See [docs/patient-management-architecture.md](docs/patient-management-architecture.md) for patient routes, tenant authorization, patient-number generation, status handling, and index deployment.

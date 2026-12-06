@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { isSafeUser } from "@/types/auth";
 
-export function LoginForm() {
+export function LoginForm({ returnTo }: { returnTo?: string }) {
   const router = useRouter();
   const { mutate } = useCurrentUser();
   const [email, setEmail] = useState("");
@@ -53,7 +53,7 @@ export function LoginForm() {
       await mutate(body.user, { revalidate: false });
       setPassword("");
       toast.success("You are signed in.");
-      router.replace(body.user.platformRole === "PLATFORM_ADMIN" ? "/admin/dashboard" : "/");
+      router.replace(returnTo ?? (body.user.platformRole === "PLATFORM_ADMIN" ? "/admin/dashboard" : "/clinic"));
       router.refresh();
     } catch {
       const message = "Unable to sign in right now. Please try again.";

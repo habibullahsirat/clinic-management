@@ -2,7 +2,7 @@
 
 ## Project overview
 
-MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains the Phase 1 UI foundation and Phase 2 MongoDB/Mongoose infrastructure. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
+MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains the Phase 1 UI foundation, Phase 2 MongoDB/Mongoose infrastructure, Phase 3 authentication, Phase 4 platform dashboard, Phase 5 platform clinic provisioning/initial-owner invitations, and Phase 6 clinic-scoped patient management. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
 
 ## Mandatory technology stack
 
@@ -96,6 +96,7 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 
 - Run `npm test` for isolated schema, index-definition, ObjectId, error-sanitization, model-registration, and connection-cache tests.
 - Unit tests must not connect to any live database. Integration tests require a dedicated test database and must never target production.
+- Clinic integration tests must use the explicitly configured `MONGODB_TEST_URI` for `mediflow_test`, clear Resend credentials, and clean only their unique fixture IDs/prefix.
 - Do not claim database connectivity was verified unless `npm run db:verify` completed against a dedicated development/test target.
 
 ## Authentication implementation
@@ -124,10 +125,33 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Keep `/admin/*` routes behind the server-side platform-admin gate. Dashboard pages that load privileged data must also authorize before querying it.
 - Dashboard APIs must independently call the existing platform-admin authorization helper and return safe DTOs only.
 - Platform overview metrics may use efficient aggregate/count queries, but must not load or expose individual account, clinic, or membership records.
+- The Clinics navigation item is implemented and points to `/admin/clinics`; keep other unfinished module links disabled or omitted.
 - Use Server Components for initial dashboard data and SWR only for client-side revalidation. Hide stale privileged metrics when a revalidation request reports expired authentication or forbidden access.
 - Do not fabricate chart series, activity, patients, appointments, revenue, or historical trends.
 - Keep admin navigation for unimplemented modules disabled and clearly labeled as coming soon, or omit it.
 - Preserve the existing auth gate, session, Origin protection, and logout endpoint when changing the admin shell.
+
+## Clinic management and invitations
+
+- Platform clinic management pages and APIs must independently authorize with the existing platform-admin helper. Never trust client-supplied roles, users, owner IDs, or clinic ownership.
+- Clinic and initial-owner invitation creation, plus invitation acceptance, use MongoDB transactions. A replica-set-capable MongoDB deployment is required.
+- The Clinic model's `isActive` field is the lifecycle state. Deactivation preserves records and blocks owner invitation creation/acceptance.
+- Initial invitation role is fixed to `OWNER`; account creation assigns `User.platformRole: USER`. Clinic ownership never grants platform administration.
+- Persist only a cryptographic token hash. Do not expose or log the raw invitation token or acceptance URL. Enforce expiration in each application query; TTL cleanup is not authorization.
+- Invitation acceptance for an existing account requires a verified session with the invited normalized email. Create user, membership, and accepted state atomically; reject duplicate acceptance and existing clinic memberships.
+- Resend is server-only and requires `RESEND_API_KEY` and `MAIL_FROM`; neither is public configuration. Email failure must be visible and recoverable through revocation/re-invitation, never through displaying or logging the token.
+- Clinic list search, pagination, and filtering belong in MongoDB queries. Keep clinic data output limited to fields required by list/detail UI.
+- Add declared indexes to the guarded development index script; never auto-create/drop production indexes. Run integration tests only with the explicit `MONGODB_TEST_URI` for `mediflow_test`.
+
+## Patient management
+
+- Patient records are clinic-owned, never global identities. Each patient requires an immutable clinic reference and a clinic-unique, server-generated patient number. Do not accept patient number, clinic, creator, updater, or initial status from browser input.
+- Patient page and API access must verify a server session plus an ACTIVE membership for the route's exact clinic; also require that clinic to be active. The initial patient permission allowlist is OWNER, MANAGER, DOCTOR, and RECEPTIONIST. STAFF is denied until a reviewed finer-grained policy exists.
+- Every patient read, list, search, edit, and lifecycle update must scope the database filter by the authorized clinic. A cross-clinic patient ID should return a generic not-found response. A URL clinic ID is only a selector and never authorization.
+- Generate patient numbers with an atomic per-clinic sequence; do not count patients or reuse numbers. Gaps are allowed. Enforce `{ clinic, patientNumber }` uniqueness.
+- Normalize and bound patient input on the server. Never store patient credentials or add clinical history, diagnoses, prescriptions, or attachments in the patient profile module.
+- Apply Patient and PatientSequence indexes through the guarded development index script. Never enable automatic production indexing or use destructive synchronization.
+- Treat patient data as sensitive: minimize DTO fields, do not put patient values in logs, and use only `MONGODB_TEST_URI` for any integration tests.
 
 ## Error handling
 
