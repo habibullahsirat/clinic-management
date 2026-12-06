@@ -208,6 +208,9 @@ test("ObjectId helpers accept only canonical 24-character hexadecimal IDs", () =
   assert.equal(isObjectId("short-id"), false);
   assert.equal(toObjectId(valid).toHexString(), valid);
   assert.equal(tryToObjectId("invalid"), null);
-  assert.equal(toDatabaseError(new Error("private details")).message, "The database operation could not be completed.");
+  const privateFailure = new Error("private details");
+  const safeFailure = toDatabaseError(privateFailure);
+  assert.equal(safeFailure.message, "The database operation could not be completed.");
+  assert.equal(safeFailure.originalError, privateFailure);
   assert.equal(toDatabaseError({ code: 11000 }).code, "DUPLICATE_KEY");
 });

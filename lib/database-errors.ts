@@ -30,11 +30,14 @@ const safeMessages: Record<DatabaseErrorCode, string> = {
 
 export class DatabaseError extends Error {
   readonly code: DatabaseErrorCode;
+  // Retained for server-side diagnostics only; callers must not serialize or log it directly.
+  readonly originalError: unknown;
 
-  constructor(code: DatabaseErrorCode) {
+  constructor(code: DatabaseErrorCode, originalError?: unknown) {
     super(safeMessages[code]);
     this.name = "DatabaseError";
     this.code = code;
+    this.originalError = originalError;
   }
 }
 
@@ -44,32 +47,32 @@ export function toDatabaseError(error: unknown): DatabaseError {
   }
 
   if (error instanceof mongoose.Error.ValidationError) {
-    return new DatabaseError("VALIDATION_FAILED");
+    return new DatabaseError("VALIDATION_FAILED", error);
   }
 
   if (error instanceof mongoose.Error.CastError && error.kind === "ObjectId") {
-    return new DatabaseError("INVALID_OBJECT_ID");
+    return new DatabaseError("INVALID_OBJECT_ID", error);
   }
 
   if (error instanceof InvalidObjectIdError) {
-    return new DatabaseError("INVALID_OBJECT_ID");
+    return new DatabaseError("INVALID_OBJECT_ID", error);
   }
 
   if (typeof error === "object" && error !== null) {
     const candidate = error as { code?: unknown; name?: unknown };
 
     if (candidate.code === 11000) {
-      return new DatabaseError("DUPLICATE_KEY");
+      return new DatabaseError("DUPLICATE_KEY", error);
     }
 
     if (candidate.code === 18 || (candidate.name === "MongoServerError" && candidate.code === 8000)) {
-      return new DatabaseError("AUTHENTICATION_FAILED");
+      return new DatabaseError("AUTHENTICATION_FAILED", error);
     }
 
     if (typeof candidate.name === "string" && /Mongo(ServerSelection|Network|Timeout)/i.test(candidate.name)) {
-      return new DatabaseError("DATABASE_UNAVAILABLE");
+      return new DatabaseError("DATABASE_UNAVAILABLE", error);
     }
   }
 
-  return new DatabaseError("DATABASE_OPERATION_FAILED");
+  return new DatabaseError("DATABASE_OPERATION_FAILED", error);
 }

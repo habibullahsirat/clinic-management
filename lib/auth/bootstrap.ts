@@ -15,6 +15,31 @@ export interface BootstrapAdministratorInput {
   password: string;
 }
 
+export class BootstrapOperationError extends Error {
+  readonly stage: string;
+  readonly originalError: unknown;
+
+  constructor(stage: string, originalError: unknown) {
+    super("Administrator bootstrap failed during a database operation.");
+    this.name = "BootstrapOperationError";
+    this.stage = stage;
+    this.originalError = originalError;
+  }
+}
+
+function duplicateKeyAuthError(error: unknown): AuthError | null {
+  if (typeof error !== "object" || error === null || Reflect.get(error, "code") !== 11000) {
+    return null;
+  }
+
+  const keyPattern = Reflect.get(error, "keyPattern");
+  if (typeof keyPattern === "object" && keyPattern !== null && "email" in keyPattern) {
+    return new AuthError("EMAIL_ALREADY_EXISTS");
+  }
+
+  return new AuthError("BOOTSTRAP_ALREADY_USED");
+}
+
 export async function bootstrapPlatformAdministrator(input: BootstrapAdministratorInput): Promise<void> {
   const email = normalizeEmail(input.email);
   const password = validateNewPassword(input.password);
@@ -24,50 +49,76 @@ export async function bootstrapPlatformAdministrator(input: BootstrapAdministrat
     throw new AuthError("INVALID_INPUT");
   }
 
-  await connectToDatabase();
-  const connection = mongoose.connection;
-  const database = connection.db;
-  if (!database) throw new AuthError("CONFIGURATION");
-
-  // Create collections before the transaction; MongoDB transactions cannot create them implicitly.
-  for (const collectionName of [UserModel.collection.collectionName, AuthBootstrapModel.collection.collectionName]) {
-    const exists = await database.listCollections({ name: collectionName }, { nameOnly: true }).hasNext();
-    if (!exists) {
-      try {
-        await database.createCollection(collectionName);
-      } catch (error) {
-        if (!(typeof error === "object" && error !== null && "code" in error && error.code === 48)) throw error;
-      }
-    }
-  }
-
-  const existingAdministrator = await UserModel.exists({ platformRole: "PLATFORM_ADMIN" });
-  const existingBootstrap = await AuthBootstrapModel.exists({ _id: "INITIAL_PLATFORM_ADMIN" });
-  if (existingAdministrator || existingBootstrap) throw new AuthError("BOOTSTRAP_ALREADY_USED");
-
-  const passwordHash = await hashPassword(password);
-  const session = await connection.startSession();
+  let stage = "database connection";
   try {
-    await session.withTransaction(async () => {
-      if (await UserModel.exists({ platformRole: "PLATFORM_ADMIN" }).session(session)) {
-        throw new AuthError("BOOTSTRAP_ALREADY_USED");
+    await connectToDatabase();
+    const connection = mongoose.connection;
+    const database = connection.db;
+    if (!database) throw new AuthError("CONFIGURATION");
+
+    // Create collections before the transaction; MongoDB transactions cannot create them implicitly.
+    stage = "collection preparation";
+    for (const collectionName of [UserModel.collection.collectionName, AuthBootstrapModel.collection.collectionName]) {
+      const exists = await database.listCollections({ name: collectionName }, { nameOnly: true }).hasNext();
+      if (!exists) {
+        try {
+          await database.createCollection(collectionName);
+        } catch (error) {
+          if (!(typeof error === "object" && error !== null && Reflect.get(error, "code") === 48)) throw error;
+        }
       }
-      const [user] = await UserModel.create(
-        [{ firstName, lastName, email, passwordHash, platformRole: "PLATFORM_ADMIN", isActive: true }],
-        { session },
-      );
-      await AuthBootstrapModel.create([{ _id: "INITIAL_PLATFORM_ADMIN", user: user._id }], { session });
-    });
-  } catch (error) {
-    if (error instanceof AuthError) throw error;
-    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
-      if ("keyPattern" in error && typeof error.keyPattern === "object" && error.keyPattern !== null && "email" in error.keyPattern) {
-        throw new AuthError("EMAIL_ALREADY_EXISTS");
-      }
-      throw new AuthError("BOOTSTRAP_ALREADY_USED");
     }
-    throw error;
-  } finally {
-    await session.endSession();
+
+    stage = "existing administrator check";
+    const existingAdministrator = await UserModel.exists({ platformRole: "PLATFORM_ADMIN" });
+    const existingBootstrap = await AuthBootstrapModel.exists({ _id: "INITIAL_PLATFORM_ADMIN" });
+    if (existingAdministrator || existingBootstrap) throw new AuthError("BOOTSTRAP_ALREADY_USED");
+
+    stage = "password hashing";
+    const passwordHash = await hashPassword(password);
+    stage = "starting database transaction";
+    const session = await connection.startSession();
+    let transactionStage = "transaction administrator check";
+    let transactionFailure: unknown;
+    try {
+      try {
+        await session.withTransaction(async () => {
+          transactionStage = "transaction administrator check";
+          if (await UserModel.exists({ platformRole: "PLATFORM_ADMIN" }).session(session)) {
+            throw new AuthError("BOOTSTRAP_ALREADY_USED");
+          }
+          transactionStage = "platform administrator insertion";
+          const [user] = await UserModel.create(
+            [{ firstName, lastName, email, passwordHash, platformRole: "PLATFORM_ADMIN", isActive: true }],
+            { session },
+          );
+          transactionStage = "bootstrap marker insertion";
+          await AuthBootstrapModel.create([{ _id: "INITIAL_PLATFORM_ADMIN", user: user._id }], { session });
+          transactionStage = "transaction commit";
+        });
+      } catch (error) {
+        transactionFailure = error;
+      }
+    } finally {
+      try {
+        await session.endSession();
+      } catch (error) {
+        if (!transactionFailure) {
+          throw new BootstrapOperationError("session cleanup", error);
+        }
+      }
+    }
+
+    if (transactionFailure) {
+      if (transactionFailure instanceof AuthError) throw transactionFailure;
+      const duplicateError = duplicateKeyAuthError(transactionFailure);
+      if (duplicateError) throw duplicateError;
+      throw new BootstrapOperationError(transactionStage, transactionFailure);
+    }
+  } catch (error) {
+    if (error instanceof AuthError || error instanceof BootstrapOperationError) throw error;
+    const duplicateError = duplicateKeyAuthError(error);
+    if (duplicateError) throw duplicateError;
+    throw new BootstrapOperationError(stage, error);
   }
 }

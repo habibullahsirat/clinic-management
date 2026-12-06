@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { PassThrough } from "node:stream";
 import mongoose from "mongoose";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { generateSessionToken, hashSessionToken, isSessionExpired } from "@/lib/auth/session";
@@ -8,6 +9,7 @@ import { activeMembershipFilter, hasClinicRole } from "@/lib/auth/authorization"
 import { SessionModel } from "@/lib/models/Session";
 import { LoginAttemptModel } from "@/lib/models/LoginAttempt";
 import { UserModel } from "@/lib/models/user";
+import { readHiddenLine } from "@/scripts/read-hidden-line";
 
 test("passwords hash with bcrypt and verify without exposing the input", async () => {
   const password = "correct horse battery staple";
@@ -101,4 +103,20 @@ test("forwarded client IPs are ignored unless trusted proxy headers are explicit
     if (previous === undefined) delete process.env.TRUSTED_PROXY_HEADERS;
     else process.env.TRUSTED_PROXY_HEADERS = previous;
   }
+});
+
+test("hidden password and confirmation reads reuse stdin without destroying it", async () => {
+  const input = new PassThrough();
+  input.setEncoding("utf8");
+
+  const passwordRead = readHiddenLine(input);
+  input.write("Temporary-Only-Password\r");
+  assert.equal(await passwordRead, "Temporary-Only-Password");
+  assert.equal(input.destroyed, false);
+
+  const confirmationRead = readHiddenLine(input);
+  input.write("Temporary-Only-Password\r");
+  assert.equal(await confirmationRead, "Temporary-Only-Password");
+  assert.equal(input.destroyed, false);
+  input.destroy();
 });

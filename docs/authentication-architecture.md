@@ -24,7 +24,7 @@ Cookie-authenticated state-changing auth requests require an `Origin` matching t
 
 ## Initial administrator bootstrap
 
-There is no public registration route. Set `MONGODB_URI` to the intended development database (for example, `mediflow_dev`), configure `AUTH_SECRET`, and run `npm run auth:bootstrap` from an interactive terminal. The CLI refuses production mode and database names other than a `dev` or `development` suffix. It asks for an email, name, and hidden password input. A transaction creates one global `PLATFORM_ADMIN` user and a singleton bootstrap marker. Existing platform administrators, a marker, or a duplicate email prevent creation; existing users are never modified. The command disconnects in its finalization path. Protect terminal access.
+There is no public registration route. Set `MONGODB_URI` to the intended development database (for example, `mediflow_dev`), configure `AUTH_SECRET`, and run `npm run auth:bootstrap` from an interactive terminal. The CLI refuses production mode and database names other than a `dev` or `development` suffix. It asks for an email, name, and hidden password input. Hidden input reads reuse stdin without destroying the stream between the password and confirmation prompts. Failures include a stage and sanitized diagnostic details for local troubleshooting. A transaction creates one global `PLATFORM_ADMIN` user and a singleton bootstrap marker. Existing platform administrators, a marker, or a duplicate email prevent creation; existing users are never modified. The command disconnects in its finalization path. Protect terminal access.
 
 ## Database and operational limitations
 
