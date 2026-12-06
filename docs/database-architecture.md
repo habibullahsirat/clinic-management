@@ -1,6 +1,6 @@
 # Database architecture
 
-MediFlow uses one shared MongoDB database through Mongoose. The Phase 2 foundation provides connection handling and the global identity, clinic, and membership collections. It does not implement authentication or clinic workflows.
+MediFlow uses one shared MongoDB database through Mongoose. Clinic-owned records carry a clinic reference and are accessed through active server-verified membership. Appointment scheduling adds transactional time-slot reservations to coordinate concurrent bookings.
 
 ## Connection lifecycle
 
@@ -61,8 +61,13 @@ The schemas declare these indexes:
 | clinicInvitations | `{ clinic: 1, email: 1, status: 1 }` | Clinic/email invitation lookup |
 | clinicInvitations | `{ clinic: 1, status: 1, expiresAt: 1 }` | Clinic invitation lifecycle and expiry queries |
 | clinicInvitations | `{ email: 1, status: 1, expiresAt: 1 }` | Invitation lookup for a normalized account email |
+| appointments | `{ clinic: 1, appointmentNumber: 1 }`, unique | Clinic-local appointment numbering |
+| appointments | `{ clinic: 1, startAt: 1 }`, `{ clinic: 1, doctor: 1, startAt: 1 }`, `{ clinic: 1, patient: 1, startAt: 1 }`, `{ clinic: 1, status: 1, startAt: 1 }` | Clinic, provider/patient, and status calendar lookups |
+| doctorAvailabilities | `{ clinic: 1, doctor: 1 }`, unique | One weekly availability record per clinic doctor |
+| appointmentSlots | `{ clinic: 1, resourceType: 1, resourceId: 1, slotAt: 1 }`, unique for active rows | Concurrency-safe reservation lock for patient and doctor time slots |
+| appointmentSlots | `{ appointment: 1, active: 1 }` | Release reservations when appointment status changes or appointment is rescheduled |
 
-Automatic index creation is disabled by `lib/mongodb.ts`. For a database whose name ends with `dev`, `development`, `test`, or `testing`, `npm run db:indexes` explicitly calls Mongoose `createIndexes()` for foundational, authentication, and clinic-invitation models. The command refuses production mode and other database names. It creates declared indexes and never drops existing ones. Run it for a dedicated development database before clinic provisioning. Production index rollout must be reviewed and applied through the deployment procedure; never run the development script against production.
+Automatic index creation is disabled by `lib/mongodb.ts`. For a database whose name ends with `dev`, `development`, `test`, or `testing`, `npm run db:indexes` explicitly calls Mongoose `createIndexes()` for declared identity, clinic, patient, doctor, assignment, availability, appointment, and reservation models. The command refuses production mode and other database names. It creates declared indexes and never drops existing ones. Run it for a dedicated development database before provisioning clinics or enabling bookings. Production index rollout must be reviewed and applied through the deployment procedure; never run the development script against production.
 
 Clinic invitation expiry is checked by application queries. Pending, accepted, and revoked invitation records are not TTL-deleted, so status history remains available and expired tokens remain unusable even before an administrator replaces or revokes the pending record.
 

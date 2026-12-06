@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { DatabaseError, toDatabaseError } from "@/lib/database-errors";
 import { getMongoUri } from "@/lib/env";
 import { connectToDatabase } from "@/lib/mongodb";
-import { ClinicInvitationModel, ClinicModel, DoctorModel, LoginAttemptModel, MembershipModel, PatientModel, PatientSequenceModel, SessionModel, UserModel } from "@/lib/models";
+import { AppointmentModel, AppointmentSlotModel, ClinicInvitationModel, ClinicModel, DoctorAvailabilityModel, DoctorModel, LoginAttemptModel, MembershipModel, PatientDoctorAssignmentModel, PatientModel, PatientSequenceModel, SessionModel, UserModel } from "@/lib/models";
 
 loadEnvConfig(process.cwd());
 
@@ -29,7 +29,7 @@ async function verifyDatabase(): Promise<void> {
 
     await database.admin().ping();
 
-    const models = [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel, ClinicInvitationModel, PatientSequenceModel, PatientModel, DoctorModel];
+    const models = [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel, ClinicInvitationModel, PatientSequenceModel, PatientModel, DoctorModel, PatientDoctorAssignmentModel, DoctorAvailabilityModel, AppointmentModel, AppointmentSlotModel];
     console.log("MongoDB connectivity: verified");
     console.log(`Database name: ${database.databaseName}`);
     console.log(`Connection state: ${instance.connection.readyState} (connected)`);

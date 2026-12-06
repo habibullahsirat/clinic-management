@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { HeartPulse, Stethoscope, UsersRound } from "lucide-react";
+import { CalendarDays, HeartPulse, Stethoscope, UsersRound } from "lucide-react";
 import { requirePatientClinicPageAccess } from "@/lib/patients/authorization";
 import { ClinicModel } from "@/lib/models/clinic";
 import { LogoutButton } from "@/components/admin/logout-button";
@@ -23,6 +23,7 @@ export default async function ClinicLayout({ children, params }: { children: Rea
           <nav aria-label="Clinic navigation" className="flex items-center gap-2 sm:gap-4">
             <Link href={`/clinic/${access.clinicId}/patients`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-teal-900 hover:bg-teal-50"><UsersRound aria-hidden="true" className="size-4" /><span>Patients</span></Link>
             <Link href={`/clinic/${access.clinicId}/doctors`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-teal-900"><Stethoscope aria-hidden="true" className="size-4" /><span>Doctors</span></Link>
+            <Link href={`/clinic/${access.clinicId}/appointments`} className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-teal-900"><CalendarDays aria-hidden="true" className="size-4" /><span>Appointments</span></Link>
             <span className="hidden max-w-48 truncate text-xs text-slate-500 md:inline">{user.firstName} {user.lastName} · {access.role.toLowerCase()}</span>
             <LogoutButton appearance="icon" />
           </nav>

@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { CalendarDays, ChevronLeft, Mail, MapPin, Pencil, Phone, UserRound } from "lucide-react";
 import { PatientStatusControl } from "@/components/patient/patient-status-control";
+import { AssignmentPanel } from "@/components/assignment/assignment-panel";
+import { requireAssignmentAccess } from "@/lib/assignments/authorization";
+import { listActiveDoctorsForAssignment, listPatientAssignments } from "@/lib/assignments/data";
 import { requirePatientClinicPageAccess } from "@/lib/patients/authorization";
 import { getPatient } from "@/lib/patients/data";
 import { isObjectId } from "@/lib/utils/object-id";
@@ -22,9 +25,13 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
   await connection();
   const { clinicId, patientId } = await params;
   if (!isObjectId(clinicId) || !isObjectId(patientId)) notFound();
-  await requirePatientClinicPageAccess(clinicId);
+  const { access } = await requirePatientClinicPageAccess(clinicId);
   const patient = await getPatient(clinicId, patientId);
   if (!patient) notFound();
+  const canManageAssignments = access.role === "OWNER" || access.role === "MANAGER";
+  const assignmentAccess = await requireAssignmentAccess(clinicId, "read");
+  const assignments = await listPatientAssignments(clinicId, patientId, assignmentAccess.doctorScopeId);
+  const availableDoctors = canManageAssignments ? await listActiveDoctorsForAssignment(clinicId) : [];
   const age = calculateAge(patient.dateOfBirth);
   const address = patient.address;
   const emergency = patient.emergencyContact;
@@ -40,6 +47,7 @@ export default async function PatientProfilePage({ params }: { params: Promise<{
         <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 className="font-semibold text-slate-900">Emergency contact</h2>{emergency && Object.values(emergency).some(Boolean) ? <dl className="mt-5 space-y-3">{emergency.name ? <div><dt className="text-xs uppercase tracking-wide text-slate-500">Name</dt><dd className="mt-1 text-sm text-slate-800">{emergency.name}</dd></div> : null}{emergency.relationship ? <div><dt className="text-xs uppercase tracking-wide text-slate-500">Relationship</dt><dd className="mt-1 text-sm text-slate-800">{emergency.relationship}</dd></div> : null}{emergency.phone ? <div><dt className="text-xs uppercase tracking-wide text-slate-500">Phone</dt><dd className="mt-1 break-all text-sm text-slate-800">{emergency.phone}</dd></div> : null}</dl> : <p className="mt-5 text-sm text-slate-500">No emergency contact provided</p>}</section>
         <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 sm:col-span-2 sm:p-6"><h2 className="flex items-center gap-2 font-semibold text-slate-900"><CalendarDays aria-hidden="true" className="size-4 text-slate-400" /> Clinical record</h2><p className="mt-2 text-sm text-slate-600">Clinical records are not part of this patient management phase.</p></section>
       </div>
+      <div className="mt-5"><AssignmentPanel clinicId={clinicId} patientId={patientId} assignments={assignments ?? []} doctors={availableDoctors} canManage={canManageAssignments} patientActive={patient.status === "ACTIVE"} /></div>
     </main>
   );
 }

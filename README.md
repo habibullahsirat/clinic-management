@@ -11,7 +11,7 @@ MediFlow is a clinic management SaaS project planned around multi-tenant clinic 
 
 ## Current implementation status
 
-This repository contains Phases 1–7: the UI/database foundation, first-party authentication, platform dashboard, clinic provisioning with owner invitations, clinic-scoped patient management, and doctor management. Patient and doctor records use MongoDB/Mongoose with server-side membership authorization. Clinical workflows remain unimplemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
+This repository contains Phases 1-9: project foundation, MongoDB/Mongoose infrastructure, first-party authentication, platform dashboard, clinic provisioning, patient and doctor management, patient-doctor assignments, and appointment scheduling. All access to clinic-owned data is server-authorized and tenant-scoped. Clinical records, prescriptions, and billing remain unimplemented. This is not a production-ready healthcare application and must not be used to store or process real patient data.
 
 ## Technology stack
 
@@ -56,6 +56,7 @@ npm test         # Run database unit tests; no database connection is required
 npm run db:verify:auth-test # Verify the isolated mediflow_test target (read-only)
 npm run test:auth:integration # Run auth flows against mediflow_test only
 node --conditions=react-server --import tsx --test tests/clinics.integration.test.ts # Clinic, invitation, and patient isolation flows against mediflow_test only
+node --conditions=react-server --import tsx --test --test-name-pattern="appointment bookings" tests/clinics.integration.test.ts # Focused appointment transaction checks against mediflow_test
 npm run db:verify # Verify a configured development/test Atlas connection
 npm run db:indexes # Create declared indexes in a development/test database; run before clinic provisioning and patient registration
 npm run auth:bootstrap # One-time interactive platform admin creation
@@ -73,7 +74,7 @@ app/                 App Router routes and route boundaries
   admin/dashboard/   Administrative dashboard foundation
   admin/clinics/     Platform clinic listing, provisioning, details, and lifecycle
   clinic/[clinicId]/ Clinic-scoped patient directory and records
-                     Doctor directory and professional records
+                     Doctor directory, assignments, appointments, and availability
   accept-invitation/ Owner invitation review and acceptance
   api/admin/         Protected dashboard and clinic management Route Handlers
   api/auth/          Login, logout, and current-user Route Handlers
@@ -87,7 +88,7 @@ lib/                 Shared utilities and future server modules
   DataFetch/         SWR fetcher and configuration
   auth/              Password, session, cookie, throttling, and authorization helpers
   constants/         Shared constants
-  models/            Mongoose User, Clinic, Membership, Patient, Doctor, Invitation, Session, and LoginAttempt models
+  models/            Mongoose User, Clinic, Membership, Patient, Doctor, Assignment, Invitation, Session, and LoginAttempt models
   utils/             General utilities
 scripts/             Local database verification and dev index tooling
 tests/               Database unit tests
@@ -104,8 +105,9 @@ public/              Static assets
 4. **Phase 4 - Platform admin dashboard:** responsive authenticated shell and live aggregate overview for users, clinics, memberships, and platform administrators. Implemented; awaiting review.
 5. **Phase 5 - Clinic management:** platform-admin clinic provisioning, status management, and secure initial-owner invitations. Implemented; awaiting review. Resend configuration is required for real email delivery.
 6. **Phase 6 - Patient management:** clinic-scoped patient registration, directory, profiles, editing, and status management. Implemented; awaiting review.
-7. **Phase 7 - Doctor management:** clinic-scoped doctor profiles, directory, registration, and lifecycle management. Implemented; awaiting review.
-8. **Future phases:** appointments, clinical records, prescriptions, billing, payments, and reporting.
+7. **Phase 7 - Doctor management:** clinic-scoped doctor profiles, directory, registration, and lifecycle management. Complete.
+8. **Phase 8 - Patient-doctor assignments:** clinic-scoped assignment creation, deactivation, and preserved history. Complete.
+9. **Phase 9 - Appointment scheduling:** clinic-local scheduling, availability, and concurrency-safe reservations. Implemented; awaiting review.
 
 See [docs/authentication-architecture.md](docs/authentication-architecture.md) for configuration, bootstrap, session behavior, and security limitations. Before bootstrap, point `MONGODB_URI` at the intended development database, configure `AUTH_SECRET`, and run `npm run db:indexes`. The interactive bootstrap requires a terminal and cannot create a second initial platform administrator. Auth integration tests require a separate `MONGODB_TEST_URI` targeting exactly `mediflow_test`; they do not fall back to `MONGODB_URI` and generate an ephemeral test-only `AUTH_SECRET`.
 
@@ -116,3 +118,7 @@ See [docs/clinic-management-architecture.md](docs/clinic-management-architecture
 Patient and doctor tenant-isolation integration scenarios run through `tests/clinics.integration.test.ts` against `mediflow_test`. See [docs/patient-management-architecture.md](docs/patient-management-architecture.md) for patient routes, tenant authorization, patient-number generation, status handling, and index deployment.
 
 See [docs/doctor-management-architecture.md](docs/doctor-management-architecture.md) for doctor routes, role permissions, account association, clinic-local numbering, and index deployment.
+
+See [docs/patient-doctor-assignment-architecture.md](docs/patient-doctor-assignment-architecture.md) for assignment ownership, permissions, history, and index deployment.
+
+See [docs/appointment-scheduling-architecture.md](docs/appointment-scheduling-architecture.md) for appointment routes, timezone conversion, availability, state transitions, and conflict prevention.

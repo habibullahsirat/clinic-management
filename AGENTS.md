@@ -2,7 +2,7 @@
 
 ## Project overview
 
-MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains the Phase 1 UI foundation, Phase 2 MongoDB/Mongoose infrastructure, Phase 3 authentication, Phase 4 platform dashboard, Phase 5 platform clinic provisioning/initial-owner invitations, Phase 6 clinic-scoped patient management, and Phase 7 clinic-scoped doctor management. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
+MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains completed Phases 1-9 and implements later phases only when the user explicitly requests them. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
 
 ## Mandatory technology stack
 
@@ -160,6 +160,24 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Clinic-scoped doctor queries always include the authorized clinic. Cross-clinic doctor IDs return not found. Do not make doctor email or license number globally unique.
 - Optional account association may link only an existing active User who already has an ACTIVE DOCTOR membership in the same clinic. Never create users, alter platform roles, or create memberships from doctor management. Enforce one linked Doctor per User per clinic.
 - Apply Doctor indexes through the guarded development index script; preserve `autoIndex: false` and never run destructive index synchronization.
+
+## Patient-doctor assignments
+
+- Store patient-doctor relationships in the separate `PatientDoctorAssignment` model. Do not embed assignment arrays in Patient or Doctor.
+- Assignment creation requires an ACTIVE patient and ACTIVE doctor, both queried with the authorized clinic scope. Never accept clinic or actor identity from the request body.
+- A partial unique `{ clinic, patient, doctor }` index for ACTIVE records prevents concurrent duplicate active pairs while preserving inactive history. Deactivate by recording status, actor, and timestamp; never delete history.
+- OWNER and MANAGER may create/deactivate assignments. DOCTOR may read only assignments for their own linked Doctor record; RECEPTIONIST may read clinic assignment history; STAFF is denied. Reuse active clinic membership checks and independently authorize each page and API.
+- Doctor-side history exposes only patient number and name, not contact details. Apply assignment indexes through the guarded index script; do not enable automatic index creation or destructive synchronization.
+
+## Appointment scheduling
+
+- Appointments are clinic-owned. Every operation verifies active clinic membership and scopes appointment, patient, doctor, assignment, and availability reads/writes to that clinic.
+- Only OWNER/MANAGER and RECEPTIONIST may manage appointments. DOCTOR is read-only and limited to appointments for the linked Doctor record. Only OWNER/MANAGER can manage availability. STAFF is denied.
+- New/rescheduled bookings require active patient and doctor records plus an ACTIVE same-clinic patient-doctor assignment. The appointment timezone comes from the Clinic document, never request input.
+- Convert clinic wall-clock date/time to UTC on the server. Reject invalid, nonexistent, or ambiguous DST local times. Use five-minute aligned slot boundaries.
+- Prevent overlapping patient/doctor bookings with active `AppointmentSlot` unique resource-slot keys and a MongoDB transaction that writes appointment and both resource reservations together. A pre-insert query is not a concurrency guard. Cancellation, completion, no-show, and reschedule release slot records transactionally; never delete appointment history.
+- Appointments use the independent `appointmentNumber` key in `PatientSequence`. Apply Appointment, DoctorAvailability, and AppointmentSlot indexes only through the guarded index script. MongoDB transactions require a replica-set-capable deployment, and the reservation unique index must be deployed before enabling booking.
+- Allow only the declared state transitions and prohibit edits to terminal appointments. Keep cancellation actor/time/reason where provided.
 
 ## Error handling
 

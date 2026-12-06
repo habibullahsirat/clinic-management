@@ -15,6 +15,10 @@ import { LoginAttemptModel } from "@/lib/models/LoginAttempt";
 import { MembershipModel } from "@/lib/models/membership";
 import { PatientModel } from "@/lib/models/Patient";
 import { PatientSequenceModel } from "@/lib/models/PatientSequence";
+import { PatientDoctorAssignmentModel } from "@/lib/models/PatientDoctorAssignment";
+import { AppointmentModel } from "@/lib/models/Appointment";
+import { AppointmentSlotModel } from "@/lib/models/AppointmentSlot";
+import { DoctorAvailabilityModel } from "@/lib/models/DoctorAvailability";
 import { SessionModel } from "@/lib/models/Session";
 import { UserModel } from "@/lib/models/user";
 import { connectToDatabase } from "@/lib/mongodb";
@@ -204,7 +208,7 @@ before(async () => {
   await connectToDatabase();
   assert.equal(mongoose.connection.db?.databaseName, testDatabaseName);
   await mongoose.connection.db?.admin().ping();
-  for (const model of [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel, ClinicInvitationModel, PatientSequenceModel, PatientModel, DoctorModel]) {
+  for (const model of [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel, ClinicInvitationModel, PatientSequenceModel, PatientModel, DoctorModel, PatientDoctorAssignmentModel, DoctorAvailabilityModel, AppointmentModel, AppointmentSlotModel]) {
     await model.createIndexes();
   }
 
@@ -240,6 +244,10 @@ after(async () => {
         ] });
       }
       if (cleanupClinicIds.length) {
+        await AppointmentSlotModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
+        await AppointmentModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
+        await DoctorAvailabilityModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
+        await PatientDoctorAssignmentModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
         await DoctorModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
         await PatientModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
         await PatientSequenceModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
@@ -252,6 +260,10 @@ after(async () => {
       assert.equal(await UserModel.countDocuments({ email: { $regex: `^${prefix}-` } }), 0);
       assert.equal(await ClinicModel.countDocuments({ slug: { $regex: `^${prefix}-` } }), 0);
       if (cleanupClinicIds.length) {
+        assert.equal(await PatientDoctorAssignmentModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
+        assert.equal(await AppointmentSlotModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
+        assert.equal(await AppointmentModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
+        assert.equal(await DoctorAvailabilityModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
         assert.equal(await ClinicInvitationModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
         assert.equal(await MembershipModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
       }
@@ -500,3 +512,87 @@ test("clinic administration and initial owner invitations are isolated to medifl
 });
 
 test("doctor records use manager permissions, clinic-scoped links, and an independent per-clinic sequence", testDoctorManagement);
+
+test("patient-doctor assignments enforce clinic scope, active-pair uniqueness, permissions, and history", async () => {
+  const clinic = await createFixtureClinic("assignments");
+  const userId = userIds[1]!;
+  await MembershipModel.create({ user: userId, clinic: clinic._id, role: "MANAGER", status: "ACTIVE" });
+  const patient = await PatientModel.create({ clinic: clinic._id, patientNumber: "PT-ASSIGN-1", firstName: "Test", lastName: "Patient", contactPhone: "555-0101", status: "ACTIVE", createdBy: userId, updatedBy: userId });
+  const doctor = await DoctorModel.create({ clinic: clinic._id, doctorNumber: "DR-ASSIGN-1", firstName: "Test", lastName: "Doctor", email: `${prefix}-doctor@example.test`, phone: "555-0102", specialization: "Family Medicine", qualifications: ["MD"], experienceYears: 2, status: "ACTIVE", createdBy: userId, updatedBy: userId });
+  const otherClinic = await createFixtureClinic("assignments-other");
+  const otherDoctor = await DoctorModel.create({ clinic: otherClinic._id, doctorNumber: "DR-ASSIGN-2", firstName: "Other", lastName: "Doctor", email: `${prefix}-other-doctor@example.test`, phone: "555-0103", specialization: "Pediatrics", qualifications: ["MD"], experienceYears: 3, status: "ACTIVE", createdBy: userId, updatedBy: userId });
+  const endpoint = `${baseUrl}/api/clinic/${clinic._id}/patients/${patient._id}/assignments`;
+  const denied = await fetch(endpoint, { method: "POST", headers: { origin: appUrl.origin, cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify({ doctorId: doctor._id.toString() }) });
+  assert.equal(denied.status, 403);
+  const create = () => fetch(endpoint, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ doctorId: doctor._id.toString() }) });
+  const createdResponse = await create();
+  assert.equal(createdResponse.status, 201);
+  const foreignDoctor = await fetch(endpoint, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ doctorId: otherDoctor._id.toString() }) });
+  assert.equal(foreignDoctor.status, 409);
+  const { assignmentId } = await createdResponse.json() as { assignmentId: string };
+  const assignment = await PatientDoctorAssignmentModel.findById(assignmentId);
+  assert.ok(assignment);
+  assert.equal(assignment.clinic.toString(), clinic._id.toString());
+  assert.equal(assignment.assignedBy.toString(), userId.toString());
+  assert.equal(assignment.status, "ACTIVE");
+  assert.equal((await create()).status, 409);
+  const deactivated = await fetch(`${baseUrl}/api/clinic/${clinic._id}/assignments/${assignmentId}`, { method: "PATCH", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ status: "INACTIVE" }) });
+  assert.equal(deactivated.status, 200);
+  const history = await fetch(endpoint, { headers: { cookie: regularCookie } });
+  assert.equal(history.status, 200);
+  const rows = (await history.json() as { assignments: Array<{ id: string; status: string; deactivatedAt: string | null }> }).assignments;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.id, assignmentId);
+  assert.equal(rows[0]?.status, "INACTIVE");
+  assert.ok(rows[0]?.deactivatedAt);
+  assert.equal((await create()).status, 201);
+});
+
+test("appointment bookings use clinic assignment, availability, and atomic patient/doctor time reservations", async () => {
+  const clinic = await createFixtureClinic("appointments");
+  const userId = userIds[1]!;
+  await MembershipModel.create({ user: userId, clinic: clinic._id, role: "MANAGER", status: "ACTIVE" });
+  const patient = await PatientModel.create({ clinic: clinic._id, patientNumber: "PT-APPT-1", firstName: "App", lastName: "Patient", contactPhone: "555-0151", status: "ACTIVE", createdBy: userId, updatedBy: userId });
+  const doctor = await DoctorModel.create({ clinic: clinic._id, doctorNumber: "DR-APPT-1", firstName: "App", lastName: "Doctor", email: `${prefix}-appointment-doctor@example.test`, phone: "555-0152", specialization: "Family Medicine", qualifications: ["MD"], experienceYears: 2, status: "ACTIVE", createdBy: userId, updatedBy: userId });
+  const unassignedDoctor = await DoctorModel.create({ clinic: clinic._id, doctorNumber: "DR-APPT-2", firstName: "Unassigned", lastName: "Doctor", email: `${prefix}-unassigned-doctor@example.test`, phone: "555-0153", specialization: "Pediatrics", qualifications: ["MD"], experienceYears: 3, status: "ACTIVE", createdBy: userId, updatedBy: userId });
+  await PatientDoctorAssignmentModel.create({ clinic: clinic._id, patient: patient._id, doctor: doctor._id, status: "ACTIVE", assignedBy: userId });
+  await DoctorAvailabilityModel.create({ clinic: clinic._id, doctor: doctor._id, weeklyHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({ dayOfWeek, startTime: "09:00", endTime: "17:00" })), unavailableDays: [], updatedBy: userId });
+  const url = `${baseUrl}/api/clinic/${clinic._id}/appointments`;
+  const appointmentPayload = { patientId: patient._id.toString(), doctorId: doctor._id.toString(), date: "2099-01-05", startTime: "09:00", endTime: "09:30", reason: "Follow-up" };
+  const denied = await fetch(url, { method: "POST", headers: { origin: appUrl.origin, cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify(appointmentPayload) });
+  assert.equal(denied.status, 403);
+  const unassigned = await fetch(url, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ ...appointmentPayload, doctorId: unassignedDoctor._id.toString() }) });
+  assert.equal(unassigned.status, 400);
+
+  const create = (payload: typeof appointmentPayload) => fetch(url, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify(payload) });
+  const concurrent = await Promise.all([create(appointmentPayload), create(appointmentPayload)]);
+  assert.deepEqual(concurrent.map((response) => response.status).sort(), [201, 409]);
+  const firstCreated = await concurrent.find((response) => response.status === 201)!.json() as { appointmentId: string };
+  const appointment = await AppointmentModel.findById(firstCreated.appointmentId);
+  assert.ok(appointment);
+  assert.match(appointment.appointmentNumber, /^AP-\d{6,}$/);
+  assert.equal(appointment.timezone, "UTC");
+  assert.equal(await AppointmentSlotModel.countDocuments({ appointment: appointment._id, active: true }), 12);
+
+  const secondBooking = await create({ ...appointmentPayload, startTime: "10:00", endTime: "10:30" });
+  assert.equal(secondBooking.status, 201);
+  const secondId = (await secondBooking.json() as { appointmentId: string }).appointmentId;
+  const conflictingReschedule = await fetch(`${url}/${secondId}`, { method: "PATCH", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ action: "RESCHEDULE", ...appointmentPayload }) });
+  assert.equal(conflictingReschedule.status, 409);
+  assert.equal((await AppointmentModel.findById(secondId))?.startAt.toISOString(), "2099-01-05T10:00:00.000Z");
+  const successfulReschedule = await fetch(`${url}/${secondId}`, { method: "PATCH", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ action: "RESCHEDULE", ...appointmentPayload, startTime: "11:00", endTime: "11:30" }) });
+  assert.equal(successfulReschedule.status, 200);
+  assert.equal(await AppointmentSlotModel.countDocuments({ appointment: secondId, active: true }), 12);
+
+  const cancel = await fetch(`${url}/${appointment._id}`, { method: "PATCH", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ action: "STATUS", status: "CANCELLED", cancellationReason: "Clinic request" }) });
+  assert.equal(cancel.status, 200);
+  assert.equal(await AppointmentSlotModel.countDocuments({ appointment: appointment._id, active: true }), 0);
+  assert.equal((await AppointmentModel.findById(appointment._id))?.status, "CANCELLED");
+  const invalidTransition = await fetch(`${url}/${appointment._id}`, { method: "PATCH", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ action: "STATUS", status: "COMPLETED" }) });
+  assert.equal(invalidTransition.status, 400);
+  assert.equal((await fetch(`${url}/${appointment._id}`, { headers: { cookie: regularCookie } })).status, 200);
+  assert.equal((await create(appointmentPayload)).status, 201);
+
+  const crossClinic = await fetch(`${baseUrl}/api/clinic/${new mongoose.Types.ObjectId()}/appointments/${appointment._id}`, { headers: { cookie: regularCookie } });
+  assert.equal(crossClinic.status, 403);
+});
