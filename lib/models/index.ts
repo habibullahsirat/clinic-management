@@ -1,5 +1,6 @@
 export { ClinicModel } from "@/lib/models/clinic";
 export { ClinicInvitationModel } from "@/lib/models/ClinicInvitation";
+export { DoctorModel } from "@/lib/models/Doctor";
 export { AuthBootstrapModel } from "@/lib/models/AuthBootstrap";
 export { LoginAttemptModel } from "@/lib/models/LoginAttempt";
 export { MEMBERSHIP_ROLES, MEMBERSHIP_STATUSES, MembershipModel } from "@/lib/models/membership";

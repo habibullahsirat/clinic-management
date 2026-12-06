@@ -36,6 +36,13 @@ The schemas declare these indexes:
 | patients | `{ clinic: 1, contactPhone: 1 }` | Clinic-scoped phone lookup; values are not unique |
 | patients | `{ clinic: 1, email: 1 }` | Clinic-scoped email lookup; values are not unique |
 | patientSequences | `{ clinic: 1, key: 1 }`, unique | Atomic per-clinic patient-number counter |
+| doctors | `{ clinic: 1, doctorNumber: 1 }`, unique | Clinic-local doctor-number uniqueness |
+| doctors | `{ clinic: 1, status: 1, createdAt: -1, _id: -1 }` | Status-filtered, stable doctor listing |
+| doctors | `{ clinic: 1, createdAt: -1, _id: -1 }` | Unfiltered stable doctor listing |
+| doctors | `{ clinic: 1, firstName: 1, lastName: 1 }` | Clinic-scoped name lookup |
+| doctors | `{ clinic: 1, specialization: 1 }` | Clinic-scoped specialization lookup |
+| doctors | `{ clinic: 1, email: 1 }` | Clinic-scoped email lookup; values are not unique |
+| doctors | `{ clinic: 1, user: 1 }`, unique when user is set | One linked User per clinic |
 | users | `{ email: 1 }`, unique | One global identity per normalized email |
 | clinics | `{ slug: 1 }`, unique | Stable, globally unique clinic address |
 | clinics | `{ name: "text", slug: "text" }` | Token-based name/slug search for server-paginated clinic listings |
@@ -73,7 +80,7 @@ Production uses `autoIndex: false`; index changes must be reviewed and applied t
 
 `Patient` is clinic-owned and includes a required immutable clinic reference, clinic-local patient number, contact/demographic fields, ACTIVE/INACTIVE state, and creator/updater references. The same person may have separate Patient documents at different clinics. Do not add clinical history or credentials to this collection. Patient access is derived from a verified session and an ACTIVE Membership for the route's clinic; OWNER, MANAGER, DOCTOR, and RECEPTIONIST can manage records. STAFF is denied by default until a more detailed permission policy exists. Every patient query includes the authorized clinic, including lookup by patient ID.
 
-`PatientSequence` atomically increments a clinic-scoped counter to produce readable `PT-000001` identifiers. Numbers are immutable and unique within a clinic. A failed registration can consume a number; gaps are expected and prevent unsafe count-based reuse.
+`PatientSequence` atomically increments a counter keyed by both clinic and record type. Patient numbers (`PT-000001`) and doctor numbers (`DR-000001`) use separate keys and never share sequences. Numbers are immutable and unique within their clinic and collection. Failed registrations can consume a number; gaps are expected and prevent unsafe count-based reuse.
 
 ## Local development and verification
 

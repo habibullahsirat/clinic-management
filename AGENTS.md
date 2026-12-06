@@ -2,7 +2,7 @@
 
 ## Project overview
 
-MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains the Phase 1 UI foundation, Phase 2 MongoDB/Mongoose infrastructure, Phase 3 authentication, Phase 4 platform dashboard, Phase 5 platform clinic provisioning/initial-owner invitations, and Phase 6 clinic-scoped patient management. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
+MediFlow is a multi-tenant clinic healthcare management SaaS application being built in sequential phases. The repository contains the Phase 1 UI foundation, Phase 2 MongoDB/Mongoose infrastructure, Phase 3 authentication, Phase 4 platform dashboard, Phase 5 platform clinic provisioning/initial-owner invitations, Phase 6 clinic-scoped patient management, and Phase 7 clinic-scoped doctor management. It is not production-ready and must not be presented as a functioning healthcare system. Do not implement future-phase features unless the user explicitly asks for that phase.
 
 ## Mandatory technology stack
 
@@ -152,6 +152,14 @@ Do not add empty placeholder modules, fake APIs, or folders without a real use. 
 - Normalize and bound patient input on the server. Never store patient credentials or add clinical history, diagnoses, prescriptions, or attachments in the patient profile module.
 - Apply Patient and PatientSequence indexes through the guarded development index script. Never enable automatic production indexing or use destructive synchronization.
 - Treat patient data as sensitive: minimize DTO fields, do not put patient values in logs, and use only `MONGODB_TEST_URI` for any integration tests.
+
+## Doctor management
+
+- Doctor is a clinic-owned professional record, not a User account. Require an immutable clinic reference and server-generated doctor number from the independent `doctorNumber` key in PatientSequence. Do not accept number, clinic, actor IDs, or initial status from client payloads.
+- OWNER and MANAGER may manage doctor records. DOCTOR and RECEPTIONIST may read the directory and profiles but may not register, edit, link accounts, or change status. STAFF is denied. Every page and API must independently check the current active membership and active clinic.
+- Clinic-scoped doctor queries always include the authorized clinic. Cross-clinic doctor IDs return not found. Do not make doctor email or license number globally unique.
+- Optional account association may link only an existing active User who already has an ACTIVE DOCTOR membership in the same clinic. Never create users, alter platform roles, or create memberships from doctor management. Enforce one linked Doctor per User per clinic.
+- Apply Doctor indexes through the guarded development index script; preserve `autoIndex: false` and never run destructive index synchronization.
 
 ## Error handling
 

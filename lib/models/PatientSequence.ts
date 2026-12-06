@@ -2,14 +2,14 @@ import mongoose, { Schema, Types, type Model } from "mongoose";
 
 export interface PatientSequence {
   clinic: Types.ObjectId;
-  key: "patientNumber";
+  key: "patientNumber" | "doctorNumber";
   value: number;
 }
 
 const patientSequenceSchema = new Schema<PatientSequence>(
   {
     clinic: { type: Schema.Types.ObjectId, ref: "Clinic", required: true },
-    key: { type: String, required: true, enum: ["patientNumber"] },
+    key: { type: String, required: true, enum: ["patientNumber", "doctorNumber"] },
     value: { type: Number, required: true, min: 0, default: 0 },
   },
   { timestamps: true },

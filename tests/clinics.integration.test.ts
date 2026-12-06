@@ -10,6 +10,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { createOwnerInvitation, hashInvitationToken, revokeOwnerInvitation } from "@/lib/clinics/invitations";
 import { ClinicInvitationModel } from "@/lib/models/ClinicInvitation";
 import { ClinicModel } from "@/lib/models/clinic";
+import { DoctorModel } from "@/lib/models/Doctor";
 import { LoginAttemptModel } from "@/lib/models/LoginAttempt";
 import { MembershipModel } from "@/lib/models/membership";
 import { PatientModel } from "@/lib/models/Patient";
@@ -135,13 +136,75 @@ async function createFixtureInvitation(clinicId: string, email: string) {
   return invitation;
 }
 
+async function testDoctorManagement(): Promise<void> {
+  const clinicA = await createFixtureClinic("doctors-a");
+  const clinicB = await createFixtureClinic("doctors-b");
+  const regularId = userIds[1]!;
+  const linkedUser = await UserModel.create({ firstName: "Linked", lastName: "Doctor", email: `${prefix}-linked-doctor@example.test`, passwordHash: await hashPassword(testPassword), platformRole: "USER", isActive: true });
+  userIds.push(linkedUser._id);
+  const secondManager = await UserModel.create({ firstName: "Clinic", lastName: "Manager", email: `${prefix}-manager-b@example.test`, passwordHash: await hashPassword(testPassword), platformRole: "USER", isActive: true });
+  userIds.push(secondManager._id);
+  await MembershipModel.create([
+    { user: regularId, clinic: clinicA._id, role: "MANAGER", status: "ACTIVE" },
+    { user: regularId, clinic: clinicB._id, role: "DOCTOR", status: "ACTIVE" },
+    { user: linkedUser._id, clinic: clinicA._id, role: "DOCTOR", status: "ACTIVE" },
+    { user: linkedUser._id, clinic: clinicB._id, role: "DOCTOR", status: "ACTIVE" },
+    { user: secondManager._id, clinic: clinicB._id, role: "MANAGER", status: "ACTIVE" },
+  ]);
+  const doctorCookie = await signIn(linkedUser.email);
+  const managerBCookie = await signIn(secondManager.email);
+  const patientResponse = await fetch(`${baseUrl}/api/clinic/${clinicA._id}/patients`, {
+    method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" },
+    body: JSON.stringify({ firstName: "Sequence", lastName: "Check", contactPhone: "555-555-0191" }),
+  });
+  assert.equal(patientResponse.status, 201);
+  assert.equal((await patientResponse.json() as { patientNumber: string }).patientNumber, "PT-000001");
+
+  const payload = { clinicId: clinicB._id.toString(), doctorNumber: "FORGED-000", userId: new mongoose.Types.ObjectId().toString(), status: "INACTIVE", firstName: "Jordan", lastName: "Care", email: `${prefix}-doctor@example.test`, phone: "+1 206 555 0180", specialization: "Family Medicine", qualifications: ["MD", "Board Certification"], experienceYears: 8, licenseNumber: "WA-MD-008", userEmail: linkedUser.email };
+  const unauthorised = await fetch(`${baseUrl}/api/clinic/${clinicA._id}/doctors`, { method: "POST", headers: { origin: appUrl.origin, cookie: adminCookie, "content-type": "application/json" }, body: JSON.stringify(payload) });
+  assert.equal(unauthorised.status, 403);
+  const doctorRoleCreate = await fetch(`${baseUrl}/api/clinic/${clinicB._id}/doctors`, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify(payload) });
+  assert.equal(doctorRoleCreate.status, 403);
+
+  const createdResponse = await fetch(`${baseUrl}/api/clinic/${clinicA._id}/doctors`, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify(payload) });
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json() as { doctorId: string; doctorNumber: string };
+  assert.equal(created.doctorNumber, "DR-000001");
+  const doctor = await DoctorModel.findById(created.doctorId);
+  assert.equal(doctor?.clinic.toString(), clinicA._id.toString());
+  assert.equal(doctor?.doctorNumber, created.doctorNumber);
+  assert.equal(doctor?.status, "ACTIVE");
+  assert.equal(doctor?.user?.toString(), linkedUser._id.toString());
+  assert.equal((await UserModel.findById(linkedUser._id))?.platformRole, "USER");
+  assert.equal(await MembershipModel.countDocuments({ user: linkedUser._id }), 2);
+
+  const doctorRead = await fetch(`${baseUrl}/api/clinic/${clinicA._id}/doctors/${created.doctorId}`, { headers: { cookie: doctorCookie } });
+  assert.equal(doctorRead.status, 200);
+  const doctorWrite = await fetch(`${baseUrl}/api/clinic/${clinicA._id}/doctors/${created.doctorId}`, { method: "PATCH", headers: { origin: appUrl.origin, cookie: doctorCookie, "content-type": "application/json" }, body: JSON.stringify({ firstName: "Changed" }) });
+  assert.equal(doctorWrite.status, 403);
+  const crossClinicRead = await fetch(`${baseUrl}/api/clinic/${clinicB._id}/doctors/${created.doctorId}`, { headers: { cookie: regularCookie } });
+  assert.equal(crossClinicRead.status, 404);
+  const duplicateUserLink = await fetch(`${baseUrl}/api/clinic/${clinicA._id}/doctors`, { method: "POST", headers: { origin: appUrl.origin, cookie: regularCookie, "content-type": "application/json" }, body: JSON.stringify({ ...payload, email: `${prefix}-second-doctor@example.test`, userEmail: linkedUser.email }) });
+  assert.equal(duplicateUserLink.status, 409);
+  await assert.rejects(DoctorModel.create({
+    clinic: clinicA._id, doctorNumber: created.doctorNumber, firstName: "Duplicate", lastName: "Doctor",
+    email: `${prefix}-duplicate@example.test`, phone: "555-555-0181", specialization: "Family Medicine",
+    qualifications: ["MD"], experienceYears: 0, createdBy: regularId, updatedBy: regularId,
+  }), (error: unknown) => error instanceof mongoose.mongo.MongoServerError && error.code === 11000);
+
+  const clinicBCreate = await fetch(`${baseUrl}/api/clinic/${clinicB._id}/doctors`, { method: "POST", headers: { origin: appUrl.origin, cookie: managerBCookie, "content-type": "application/json" }, body: JSON.stringify({ ...payload, clinicId: clinicA._id.toString(), userEmail: "", doctorNumber: "FORGED" }) });
+  assert.equal(clinicBCreate.status, 201);
+  const secondClinicDoctor = await clinicBCreate.json() as { doctorNumber: string };
+  assert.equal(secondClinicDoctor.doctorNumber, "DR-000001");
+}
+
 before(async () => {
   assertDatabaseName(testUri, testDatabaseName);
   assertDatabaseName(devUri, "mediflow_dev");
   await connectToDatabase();
   assert.equal(mongoose.connection.db?.databaseName, testDatabaseName);
   await mongoose.connection.db?.admin().ping();
-  for (const model of [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel, ClinicInvitationModel, PatientSequenceModel, PatientModel]) {
+  for (const model of [UserModel, ClinicModel, MembershipModel, SessionModel, LoginAttemptModel, ClinicInvitationModel, PatientSequenceModel, PatientModel, DoctorModel]) {
     await model.createIndexes();
   }
 
@@ -177,8 +240,10 @@ after(async () => {
         ] });
       }
       if (cleanupClinicIds.length) {
+        await DoctorModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
         await PatientModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
         await PatientSequenceModel.deleteMany({ clinic: { $in: cleanupClinicIds } });
+        assert.equal(await DoctorModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
         assert.equal(await PatientModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
         assert.equal(await PatientSequenceModel.countDocuments({ clinic: { $in: cleanupClinicIds } }), 0);
       }
@@ -433,3 +498,5 @@ test("clinic administration and initial owner invitations are isolated to medifl
     assert.equal(acceptResponse.status, 409);
   });
 });
+
+test("doctor records use manager permissions, clinic-scoped links, and an independent per-clinic sequence", testDoctorManagement);
