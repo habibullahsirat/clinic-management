@@ -54,6 +54,25 @@ test("EmailJS provider errors are replaced with a safe generic delivery error", 
   });
 });
 
+test("provider rejection diagnostics keep only the HTTP status and a fixed category", async () => {
+  await withEmailJSConfiguration(async () => {
+    const invitationUrl = templateParams.invitation_url;
+    await assert.rejects(
+      sendOwnerInvitationTemplate(templateParams, async () => new emailjs.EmailJSResponseStatus(422, invitationUrl)),
+      (error: unknown) => {
+        if (!(error instanceof Error)) return false;
+        assert.equal(error.name, "EmailJSDeliveryError");
+        assert.equal(error.message, "Invitation email could not be sent.");
+        assert.equal(error.message.includes(invitationUrl), false);
+        assert.equal("category" in error && error.category === "provider_request_rejected", true);
+        assert.equal("status" in error && error.status === 422, true);
+        assert.equal(error.cause, undefined);
+        return true;
+      },
+    );
+  });
+});
+
 test("missing EmailJS settings raise a safe configuration error only when delivery is requested", async () => {
   const previous = environmentKeys.map((key) => process.env[key]);
   environmentKeys.forEach((key) => { delete process.env[key]; });

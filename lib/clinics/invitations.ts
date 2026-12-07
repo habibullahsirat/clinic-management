@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import mongoose, { Types } from "mongoose";
 import { hashPassword } from "@/lib/auth/password";
 import { validateNewPassword } from "@/lib/auth/validation";
-import { sendOwnerInvitationTemplate } from "@/lib/email/emailjs";
+import { EmailJSConfigurationError, EmailJSDeliveryError, sendOwnerInvitationTemplate } from "@/lib/email/emailjs";
 import { ClinicInvitationModel } from "@/lib/models/ClinicInvitation";
 import { ClinicModel } from "@/lib/models/clinic";
 import { MembershipModel } from "@/lib/models/membership";
@@ -156,14 +156,24 @@ export async function deliverOwnerInvitation(invitation: CreatedOwnerInvitation)
       status: "PENDING",
       expiresAt: { $gt: new Date() },
     }).select("+tokenHash clinic email expiresAt").lean();
-    if (!storedInvitation || storedInvitation.tokenHash !== hashInvitationToken(invitation.token)) return false;
+    if (!storedInvitation) {
+      console.warn("Owner invitation email delivery skipped:", { category: "invitation_not_pending_or_expired" });
+      return false;
+    }
+    if (storedInvitation.tokenHash !== hashInvitationToken(invitation.token)) {
+      console.error("Owner invitation email delivery skipped:", { category: "invitation_token_verification_failed" });
+      return false;
+    }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
     if (!appUrl) throw new InvitationDeliveryError();
     const origin = new URL(appUrl).origin;
     const acceptanceUrl = `${origin}/accept-invitation?token=${encodeURIComponent(invitation.token)}`;
     const clinic = await ClinicModel.findOne({ _id: storedInvitation.clinic, isActive: true }).select("name").lean();
-    if (!clinic) return false;
+    if (!clinic) {
+      console.warn("Owner invitation email delivery skipped:", { category: "clinic_inactive_or_missing" });
+      return false;
+    }
     const existingUser = await UserModel.findOne({ email: storedInvitation.email }).select("firstName lastName").lean();
     const ownerName = existingUser ? `${existingUser.firstName} ${existingUser.lastName}`.trim() : "Clinic owner";
     const expiration = new Intl.DateTimeFormat("en", {
@@ -178,7 +188,17 @@ export async function deliverOwnerInvitation(invitation: CreatedOwnerInvitation)
       platform_name: "MediFlow",
     });
     delivered = true;
-  } catch {
+  } catch (error) {
+    if (error instanceof EmailJSConfigurationError) {
+      console.error("Owner invitation email delivery failed:", { category: "emailjs_configuration_missing" });
+    } else if (error instanceof EmailJSDeliveryError) {
+      console.error("Owner invitation email delivery failed:", { category: `emailjs_${error.category}`, ...(error.status ? { status: error.status } : {}) });
+    } else if (error instanceof InvitationDeliveryError) {
+      console.error("Owner invitation email delivery failed:", { category: "application_url_configuration_missing" });
+    } else {
+      // Do not log the error object: it may contain private provider or invitation data.
+      console.error("Owner invitation email delivery failed:", { category: "unexpected_delivery_error" });
+    }
     await ClinicInvitationModel.updateOne(
       { _id: invitation.invitationId, status: "PENDING" },
       { $set: { deliveryStatus: "FAILED" } },
