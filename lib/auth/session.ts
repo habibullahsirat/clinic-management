@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { io } from "next/cache";
 import { connectToDatabase } from "@/lib/mongodb";
 import { SessionModel } from "@/lib/models/Session";
 import { SESSION_DURATION_SECONDS } from "@/lib/auth/cookies";
@@ -53,9 +54,16 @@ export async function createSession(
   return { token, expiresAt };
 }
 
-export async function findValidSession(token: string, now = new Date()) {
+export async function findValidSession(token: string, now?: Date) {
   if (!sessionTokenPattern.test(token)) {
     return null;
+  }
+
+  // Session expiry must use the current request time, not a prerender-time value.
+  // Keep the read inside the function so Next.js can defer it past prerendering.
+  if (!now) {
+    await io();
+    now = new Date();
   }
 
   await connectToDatabase();
