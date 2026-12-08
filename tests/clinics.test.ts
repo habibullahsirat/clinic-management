@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mongoose from "mongoose";
-import { hashInvitationToken } from "@/lib/clinics/invitations";
+import { formatInvitationExpiration, hashInvitationToken } from "@/lib/clinics/invitations";
 import { normalizeClinicSlug, validateClinicProvisionInput } from "@/lib/clinics/validation";
 import { ClinicInvitationModel } from "@/lib/models/ClinicInvitation";
 import { ClinicModel } from "@/lib/models/clinic";
@@ -50,6 +50,12 @@ test("invitation tokens hash deterministically and the schema omits hashes from 
   assert.equal(invitation.toObject().tokenHash, undefined);
   invitation.set("role", "PLATFORM_ADMIN");
   await assert.rejects(invitation.validate());
+});
+
+test("invitation expiry is formatted in a readable UTC date without invalid Intl option combinations", () => {
+  const value = formatInvitationExpiration(new Date("2026-12-15T20:30:00.000Z"));
+  assert.match(value, /Tuesday, December 15, 2026/);
+  assert.match(value, /UTC/);
 });
 
 test("clinic search, status, and invitation constraints have explicit supporting indexes", () => {

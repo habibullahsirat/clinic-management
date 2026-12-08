@@ -55,6 +55,19 @@ export function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
+export function formatInvitationExpiration(expiresAt: Date): string {
+  return new Intl.DateTimeFormat("en", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  }).format(expiresAt);
+}
+
 function createInvitationToken(): string {
   return randomBytes(32).toString("base64url");
 }
@@ -176,9 +189,7 @@ export async function deliverOwnerInvitation(invitation: CreatedOwnerInvitation)
     }
     const existingUser = await UserModel.findOne({ email: storedInvitation.email }).select("firstName lastName").lean();
     const ownerName = existingUser ? `${existingUser.firstName} ${existingUser.lastName}`.trim() : "Clinic owner";
-    const expiration = new Intl.DateTimeFormat("en", {
-      dateStyle: "full", timeStyle: "short", timeZone: "UTC", timeZoneName: "short",
-    }).format(storedInvitation.expiresAt);
+    const expiration = formatInvitationExpiration(storedInvitation.expiresAt);
     await sendOwnerInvitationTemplate({
       to_email: storedInvitation.email,
       owner_name: ownerName || "Clinic owner",
