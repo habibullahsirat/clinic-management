@@ -18,7 +18,8 @@ export default async function AdminDashboardPage() {
   try {
     user = await requirePlatformAdmin();
   } catch (error) {
-    if (error instanceof AuthError && error.code === "UNAUTHENTICATED") redirect("/login");
+    if (error instanceof AuthError && error.code === "UNAUTHENTICATED")
+      redirect("/login");
     if (error instanceof AuthError && error.code === "FORBIDDEN") notFound();
     throw error;
   }
@@ -27,7 +28,10 @@ export default async function AdminDashboardPage() {
   try {
     initialSummary = await getPlatformDashboardSummary();
   } catch (error) {
-    console.error("Platform dashboard initial summary is unavailable:", toDatabaseError(error).code);
+    console.error(
+      "Platform dashboard initial summary is unavailable:",
+      toDatabaseError(error).code,
+    );
   }
 
   const today = new Date();
