@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { DashboardOverview } from "@/components/admin/dashboard-overview";
 import { getPlatformDashboardSummary } from "@/lib/admin/dashboard";
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   description: "MediFlow platform administration overview.",
 };
 
-export default async function AdminDashboardPage() {
+async function AdminDashboardContent() {
   let user: SafeUser;
   try {
     user = await requirePlatformAdmin();
@@ -49,5 +50,38 @@ export default async function AdminDashboardPage() {
       formattedDate={formattedDate}
       dateTime={today.toISOString().slice(0, 10)}
     />
+  );
+}
+
+function DashboardFallback() {
+  return (
+    <main
+      aria-busy="true"
+      aria-label="Loading platform dashboard"
+      className="mx-auto w-full max-w-[min(100%,100rem)] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-9"
+    >
+      <div className="mb-8 space-y-3">
+        <div className="h-4 w-36 animate-pulse rounded bg-slate-100" />
+        <div className="h-9 w-72 max-w-full animate-pulse rounded bg-slate-200" />
+        <div className="h-4 w-full max-w-xl animate-pulse rounded bg-slate-100" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div key={item} className="min-h-40 animate-pulse rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="h-4 w-28 rounded bg-slate-100" />
+            <div className="mt-8 h-8 w-20 rounded bg-slate-100" />
+            <div className="mt-3 h-3 w-36 max-w-full rounded bg-slate-100" />
+          </div>
+        ))}
+      </div>
+    </main>
+  );
+}
+
+export default function AdminDashboardPage() {
+  return (
+    <Suspense fallback={<DashboardFallback />}>
+      <AdminDashboardContent />
+    </Suspense>
   );
 }
