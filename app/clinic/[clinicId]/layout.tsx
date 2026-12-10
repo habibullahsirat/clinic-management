@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { CalendarDays, FileHeart, HeartPulse, Stethoscope, UsersRound } from "lucide-react";
 import { requirePatientClinicPageAccess } from "@/lib/patients/authorization";
 import { ClinicModel } from "@/lib/models/clinic";
 import { LogoutButton } from "@/components/admin/logout-button";
+import { ClinicRouteLoading } from "@/components/clinic/clinic-route-loading";
 
-export default async function ClinicLayout({ children, params }: { children: ReactNode; params: Promise<{ clinicId: string }> }) {
+async function ClinicWorkspaceLayout({ children, params }: { children: ReactNode; params: Promise<{ clinicId: string }> }) {
   await connection();
   const { clinicId } = await params;
   const { user, access } = await requirePatientClinicPageAccess(clinicId);
@@ -32,5 +34,13 @@ export default async function ClinicLayout({ children, params }: { children: Rea
       </header>
       {children}
     </div>
+  );
+}
+
+export default function ClinicLayout({ children, params }: { children: ReactNode; params: Promise<{ clinicId: string }> }) {
+  return (
+    <Suspense fallback={<ClinicRouteLoading label="Verifying clinic access" />}>
+      <ClinicWorkspaceLayout params={params}>{children}</ClinicWorkspaceLayout>
+    </Suspense>
   );
 }
